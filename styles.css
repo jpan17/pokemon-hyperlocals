@@ -129,10 +129,18 @@ h1 {
   line-height: 1.8;
   font-size: 16px;
 }
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 480px;
+}
 .button {
   display: inline-flex;
+  flex: 1 1 180px;
   align-items: center;
-  gap: 26px;
+  justify-content: center;
+  text-align: center;
   padding: 16px 22px;
   border-radius: 6px;
   background: var(--red);
