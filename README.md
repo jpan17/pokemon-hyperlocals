@@ -34,9 +34,10 @@ the production bundle. Stop development servers with Ctrl+C.
 - `login.html`: name/favorite-Pokemon sign-in with a Sign Up link.
 - `signup.html`: account creation with a required RSVP choice and a Sign In link.
 - `profile.html`: signed-in guest profile with editable RSVP.
+- `attendees.html`: registered guests' list of confirmed attendees.
 
 All pages use `styles.css` and include the same navigation bar. When changing
-navigation, update it in all nine HTML files. Replace the placeholder content
+navigation, update it in all ten HTML files. Replace the placeholder content
 as event details become available.
 
 ## Accounts
@@ -55,6 +56,15 @@ provided values outside the three choices are rejected. Signed-in guests get a
 Profile button beside Sign Out and can save a new RSVP on their profile. Updates
 use the authenticated session's account ID, never an ID supplied by the browser.
 Signed-out visitors see a sign-in prompt instead of the profile form.
+
+The Attendees tab appears only after sign-in. Its API also requires a valid
+session and returns only the names of guests whose current RSVP is `yes`, sorted
+by normalized name. Guests with Maybe, No, or unset RSVPs can still view the list
+but are not listed. The list reads directly from D1 on each request, refreshes
+every 30 seconds while visible and when returning to the page, and includes a
+manual refresh button. Responses are not cached; no guest names are embedded in
+the public HTML or repository. Like Profile, the static page shell is public,
+but the attendee data is available only to signed-in registered guests.
 
 The browser derives a 256-bit key using PBKDF2-SHA256 with 600,000 iterations and a
 random 32-byte account salt. This keeps slow hashing out of Workers Free's 10 ms CPU

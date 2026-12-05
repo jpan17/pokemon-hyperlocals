@@ -58,6 +58,13 @@ async function signup(name, pokemon = "Testmon", rsvp = "yes") {
   };
 }
 
+test("attendees return an empty list when no registered guests have RSVP Yes", async () => {
+  const viewer = await signup("Empty Roster Viewer", "Testmon", "maybe");
+  const roster = await call("/attendees", { token: viewer.result.body.token });
+  assert.equal(roster.status, 200);
+  assert.deepEqual(roster.body, { attendees: [] });
+});
+
 test("normalization preserves display names while matching case and spacing", () => {
   assert.deepEqual(normalizeName("  Test   Trainer "), { name: "Test Trainer", nameKey: "test trainer" });
   assert.equal(normalizePokemon("  TESTMON "), "testmon");
@@ -188,6 +195,58 @@ test("invalid profile RSVP choices leave the stored response unchanged", async (
   }
   const row = await db.prepare("SELECT rsvp FROM users WHERE id = ?").bind(account.result.body.user.id).first();
   assert.equal(row.rsvp, "maybe");
+});
+
+test("attendees include only current Yes RSVPs and expose names without account credentials", async () => {
+  const beta = await signup("Attendee Beta", "Testmon", "maybe");
+  const alpha = await signup("Attendee Alpha", "Testmon", "yes");
+  const gamma = await signup("Attendee Gamma", "Testmon", "no");
+  const unset = await call("/signup", {
+    data: { name: "Attendee Unset", salt: randomKey(), credential: randomKey(), scheme: CREDENTIAL_SCHEME }
+  });
+  assert.equal(unset.status, 201);
+  const token = gamma.result.body.token;
+  async function names() {
+    const roster = await call("/attendees", { token });
+    assert.equal(roster.status, 200);
+    assert.equal(roster.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(Object.keys(roster.body), ["attendees"]);
+    for (const attendee of roster.body.attendees) assert.deepEqual(Object.keys(attendee), ["name"]);
+    assert.ok(!roster.body.attendees.some(({ name }) => name === "Legacy Trainer"));
+    return roster.body.attendees.map(({ name }) => name).filter(name => name.startsWith("Attendee "));
+  }
+  assert.deepEqual(await names(), ["Attendee Alpha"]);
+  for (const rsvp of ["yes", "maybe", "yes", "no", "yes"]) {
+    const updated = await call("/profile", { data: { rsvp }, token: beta.result.body.token });
+    assert.equal(updated.status, 200);
+    assert.deepEqual(await names(), rsvp === "yes" ? ["Attendee Alpha", "Attendee Beta"] : ["Attendee Alpha"]);
+  }
+  await call("/profile", { data: { rsvp: "no" }, token: alpha.result.body.token });
+  assert.deepEqual(await names(), ["Attendee Beta"]);
+});
+
+test("attendee names require a valid session and permitted origin", async () => {
+  const viewer = await signup("Attendee Access Viewer", "Testmon", "maybe");
+  const token = viewer.result.body.token;
+  for (const invalidToken of [undefined, "invalid", randomKey()]) {
+    const denied = await call("/attendees", { token: invalidToken });
+    assert.equal(denied.status, 401);
+    assert.deepEqual(Object.keys(denied.body), ["error"]);
+  }
+  const forbidden = await call("/attendees", { token, requestOrigin: "https://untrusted.example" });
+  assert.equal(forbidden.status, 403);
+  assert.deepEqual(Object.keys(forbidden.body), ["error"]);
+  const wrongMethod = await call("/attendees", { token, data: {} });
+  assert.equal(wrongMethod.status, 405);
+  assert.equal(wrongMethod.headers.get("Allow"), "GET");
+  await call("/logout", { token });
+  assert.equal((await call("/attendees", { token })).status, 401);
+  const expired = await signup("Attendee Expired Viewer", "Testmon", "maybe");
+  await db.prepare("UPDATE sessions SET expires_at = 0 WHERE user_id = ?")
+    .bind(expired.result.body.user.id).run();
+  const denied = await call("/attendees", { token: expired.result.body.token });
+  assert.equal(denied.status, 401);
+  assert.deepEqual(Object.keys(denied.body), ["error"]);
 });
 
 test("wrong credentials and unknown names have the same error and stable challenge shape", async () => {

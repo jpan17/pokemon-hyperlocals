@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#b83832">
+    <title>Attendees | Pokemon Hyperlocal Invitational</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="index.html" aria-label="Pokemon Hyperlocal Invitational home">
+        <span class="ball-mark" aria-hidden="true"></span>
+        <span>Pokemon Hyperlocal<span class="brand-subtitle">Invitational</span></span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="index.html">Home</a>
+        <a href="main-events.html">Main Events</a>
+        <a href="side-events.html">Side Events</a>
+        <a href="faq.html">FAQ</a>
+        <a class="nav-login" href="login.html">Login</a>
+      </nav>
+    </header>
+    <main id="main" class="interior attendees-page">
+      <h1>Attendees</h1>
+      <p class="page-description">See who's coming! This list includes registered guests whose current RSVP is Yes.</p>
+      <section class="auth-card" aria-label="Confirmed attendees">
+        <p id="auth-status" role="status" hidden></p>
+        <p id="attendees-signin">Please <a class="text-link" href="login.html">sign in</a> to view the attendee list. Only registered guests can see who's attending.</p>
+        <noscript>The attendee list requires JavaScript. Please enable it to continue.</noscript>
+        <div data-attendees hidden>
+          <p class="field-hint">The list updates every 30 seconds while this page is visible. You can also refresh it below.</p>
+          <p id="attendees-count" hidden></p>
+          <button class="button" type="button" disabled>Refresh list</button>
+          <p id="attendees-empty" hidden>No confirmed attendees yet.</p>
+          <ul class="attendee-list" aria-label="Attendee names"></ul>
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer"><span>Pokemon Hyperlocal Invitational</span><span>A fan-hosted gathering, not an official Pokemon event.</span></footer>
+    <script type="module" src="auth.js"></script>
+  </body>
+</html>
