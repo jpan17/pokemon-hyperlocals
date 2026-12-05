@@ -96,7 +96,8 @@ nav a {
   text-decoration: none;
 }
 nav a:hover { background: #ece8df; }
-nav a[aria-current="page"] { background: var(--ink); color: var(--paper); }
+nav a[aria-current="page"],
+nav a[aria-current="location"] { background: var(--ink); color: var(--paper); }
 
 main { width: min(1240px, 88%); margin: 0 auto; flex: 1; }
 .hero {
@@ -150,6 +151,21 @@ h1 {
   font-weight: 650;
 }
 .button:hover { background: #962c27; }
+.event-actions {
+  display: grid;
+  gap: 16px;
+}
+.event-actions .button {
+  flex-direction: column;
+  gap: 8px;
+  min-height: 96px;
+  padding: 28px 22px;
+  font-size: 20px;
+}
+.event-time {
+  font-size: 14px;
+  font-weight: 400;
+}
 .hero-note { font-size: 12px; color: var(--muted); margin-top: 17px; }
 
 .hero-art {
