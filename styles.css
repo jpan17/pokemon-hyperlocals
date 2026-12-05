@@ -235,8 +235,16 @@ h2 { font-size: 28px; letter-spacing: -0.8px; margin: 0; }
 .section-card p { color: var(--muted); font-size: 13px; line-height: 1.7; margin: 0; }
 
 .interior { padding: 65px 0 80px; }
-.interior > .eyebrow { color: var(--red); margin: 0 0 20px; }
 .page-description { color: var(--muted); line-height: 1.7; margin: 20px 0 35px; }
+.faq-list { display: grid; gap: 12px; }
+.faq-list details { border: 1px solid var(--line); border-radius: 8px; background: #fcfaf5; }
+.faq-list details[open] { border-color: var(--red); }
+.faq-list summary { padding: 22px; cursor: pointer; }
+.faq-list summary::marker { color: var(--red); }
+.faq-list summary:hover { background: #ece8df; border-radius: 8px; }
+.faq-list summary:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; border-radius: 8px; }
+.faq-list h2 { display: inline; font-size: 18px; letter-spacing: normal; }
+.faq-list p { margin: 0; padding: 0 22px 22px; color: var(--muted); line-height: 1.8; }
 .empty-state { padding: 55px 30px; text-align: center; border: 1px dashed #c6c3b6; border-radius: 12px; background: #fcfaf5; }
 .empty-state .ball-mark { margin-bottom: 12px; }
 .empty-state .eyebrow { color: var(--red); }

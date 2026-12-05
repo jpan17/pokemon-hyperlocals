@@ -16,11 +16,10 @@ and visit `http://localhost:8000`. Stop the server with Ctrl+C.
 - `vgc.html`: VGC event placeholder.
 - `tcg.html`: TCG event placeholder.
 - `side-events.html`: side events placeholder.
-- `faq.html`: frequently asked questions placeholder.
-- `prize-wall.html`: prize wall placeholder.
+- `faq.html`: collapsible questions with placeholder answers.
 
 All pages use `styles.css` and include the same navigation bar. When changing
-navigation, update it in all seven HTML files. Replace the placeholder content
+navigation, update it in all six HTML files. Replace the placeholder content
 as event details become available.
 
 ## Hosting
