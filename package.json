@@ -1,0 +1,23 @@
+{
+  "name": "pokemon-hyperlocals",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:site": "http-server . -a 127.0.0.1 -p 8080 -c-1",
+    "dev:api": "wrangler dev --port 8787 --var ALLOWED_ORIGIN:http://127.0.0.1:8080",
+    "db:local": "wrangler d1 migrations apply hyperlocal-accounts --local",
+    "build:api": "wrangler deploy --dry-run --outdir .worker-build",
+    "test": "node --test backend/worker.test.js",
+    "deploy:api": "wrangler deploy"
+  },
+  "devDependencies": {
+    "http-server": "^14.1.1",
+    "miniflare": "^4.20260730.0",
+    "wrangler": "^4.171.0"
+  },
+  "allowScripts": {
+    "workerd@1.20260730.1": true,
+    "workerd@1.20261201.1": true,
+    "esbuild@0.28.2": true
+  }
+}

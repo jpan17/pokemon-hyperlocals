@@ -4,10 +4,24 @@ A lightweight website for the Pokemon Hyperlocal Invitational.
 
 ## Run locally
 
-Open `index.html` in your browser. No dependencies or build step are required.
+The informational pages are static HTML and CSS. Account screens require
+JavaScript, HTTP/HTTPS hosting, and the Cloudflare backend.
 
-Alternatively, from the repository root, run `python -m http.server 8000`
-and visit `http://localhost:8000`. Stop the server with Ctrl+C.
+Install a current Node.js LTS release, then run `npm ci`. On Windows, Cloudflare's
+local runtime also requires the Microsoft Visual C++ x64 Redistributable.
+
+For local development:
+
+1. Create an ignored `.dev.vars` file containing `AUTH_SECRET="<64 hex characters>"`.
+   Generate a development-only value with
+   `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+   Never reuse a development secret in production or commit it.
+2. Run `npm run db:local` to create the local database.
+3. Run `npm run dev:api` and `npm run dev:site` in separate terminals.
+4. Visit `http://127.0.0.1:8080`. Local requests use `http://127.0.0.1:8787`.
+
+Run `npm test` for Worker/D1 integration tests and `npm run build:api` to check
+the production bundle. Stop development servers with Ctrl+C.
 
 ## Pages
 
@@ -17,13 +31,66 @@ and visit `http://localhost:8000`. Stop the server with Ctrl+C.
 - `tcg.html`: TCG event placeholder.
 - `side-events.html`: side events placeholder.
 - `faq.html`: collapsible questions with placeholder answers.
+- `login.html`: name/favorite-Pokemon sign-in with a Sign Up link.
+- `signup.html`: account creation with a Sign In link.
 
 All pages use `styles.css` and include the same navigation bar. When changing
-navigation, update it in all six HTML files. Replace the placeholder content
+navigation, update it in all eight HTML files. Replace the placeholder content
 as event details become available.
+
+## Accounts
+
+Accounts are for casual event identification, not organizer access or sensitive
+information. A favorite Pokemon is easy to guess: do not reuse a real password.
+Names are unique after Unicode normalization, trimming, whitespace collapsing,
+and lowercasing. Favorite Pokemon answers ignore capitalization and extra spaces;
+they are not restricted to a particular Pokemon list.
+
+The browser derives a 256-bit key using PBKDF2-SHA256 with 600,000 iterations and a
+random 32-byte account salt. This keeps slow hashing out of Workers Free's 10 ms CPU
+budget. The Worker stores a separate random salt and an HMAC-SHA256 verifier keyed
+by the private `AUTH_SECRET`. D1 never stores the Pokemon answer or the derived key.
+That derived key is password-equivalent in transit: it must only travel over HTTPS.
+This browser-assisted flow is custom authentication, not a passwordless or
+zero-knowledge protocol. Public salts and hashing do not prevent online guessing.
+
+Sessions use random 256-bit bearer tokens. Only their SHA-256 hashes are stored
+in D1; the browser keeps the token in `sessionStorage`, not a cookie or URL.
+Sessions expire after 24 hours, are scoped to the browser tab, and are revoked
+by Sign Out. Browser session restoration can retain a token until it expires.
+Scripts on the same origin can read session storage;
+do not add untrusted scripts to the site.
+
+The API permits only the configured website origin. Rate limits allow 60 signups
+per IP per hour, 120 salt requests and 60 login attempts per IP per 15-minute
+window, and 20 login attempts per normalized name per 15-minute window. Limits
+include successful requests. Hourly cleanup removes expired sessions and buckets.
+There is no account recovery, email verification, or invitation enforcement yet.
+Keep `AUTH_SECRET` stable; losing or rotating it invalidates credential verifiers.
 
 ## Hosting
 
-Publish the files to any static web host, such as GitHub Pages. No server-side
-application is needed. The site does not enforce invitation-only access;
-use a host with access controls if the content needs to remain private.
+GitHub Pages publishes the frontend from `main` at
+`https://jpan17.github.io/pokemon-hyperlocals/`. Changes must reach `main` to go live.
+
+The backend uses Cloudflare Workers Free and D1:
+
+The configured API is `https://hyperlocal-auth.jzpan17.workers.dev`.
+
+1. Run `npx wrangler login` and select the intended Cloudflare account.
+2. For a new account, run `npx wrangler d1 create hyperlocal-accounts` and update
+   `database_id` in `wrangler.jsonc`. The checked-in ID identifies this site's
+   existing database; do not create or replace it for routine deployments.
+3. Run `npx wrangler d1 migrations apply hyperlocal-accounts --remote`.
+4. Generate a production-only 32-byte random hex secret and set it using
+   `npx wrangler secret put AUTH_SECRET`. Never commit it or place it in frontend
+   configuration.
+5. Run `npm run deploy:api`. Keep the Cloudflare account on the Free plan.
+6. Set `API_BASE_URL` in `auth-config.js` to the resulting HTTPS `workers.dev` URL.
+   It is a public endpoint, not a secret. Set `ALLOWED_ORIGIN` in `wrangler.jsonc`
+   to the exact frontend origin, without the repository path.
+7. Publish the frontend through `main`, then verify signup, sign-in, and sign-out.
+
+Until an API URL is configured, production account screens explicitly report
+that they are not connected and keep submission disabled. The site and account
+creation are public; they do not enforce invitation-only access.

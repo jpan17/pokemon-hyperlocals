@@ -1,0 +1,21 @@
+{
+  "name": "hyperlocal-auth",
+  "main": "backend/worker.js",
+  "compatibility_date": "2026-07-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "ALLOWED_ORIGIN": "https://jpan17.github.io"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hyperlocal-accounts",
+      "database_id": "86a82f02-4c82-4317-bf80-c0575f76cf6c",
+      "migrations_dir": "backend/migrations"
+    }
+  ],
+  "triggers": {
+    "crons": ["0 * * * *"]
+  }
+}
