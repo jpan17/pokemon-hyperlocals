@@ -3,8 +3,10 @@ import { CREDENTIAL_SCHEME, HEX_KEY, RSVP_VALUES, deriveCredential, normalizeNam
 
 const SESSION_KEY = "hyperlocal.session.v1";
 const form = document.querySelector("[data-auth-form]");
+const profileForm = document.querySelector("[data-profile-form]");
 const loginLink = document.querySelector(".nav-login");
 let busy = false;
+let currentUser = null;
 
 class RequestError extends Error {
   constructor(message, status) {
@@ -91,6 +93,13 @@ function saveSession(session) {
 }
 
 function displayUser(user) {
+  currentUser = user;
+  const profileLink = document.createElement("a");
+  profileLink.className = "nav-profile";
+  profileLink.href = "profile.html";
+  profileLink.textContent = "Profile";
+  if (profileForm) profileLink.setAttribute("aria-current", "page");
+  loginLink.before(profileLink);
   loginLink.textContent = "Sign Out";
   loginLink.title = `Signed in as ${user.name}`;
   loginLink.removeAttribute("aria-current");
@@ -111,8 +120,50 @@ function displayUser(user) {
   if (form) {
     form.hidden = true;
     document.querySelector(".auth-switch").hidden = true;
-    showStatus(`You're signed in as ${user.name}. Use Sign Out to switch accounts.`);
+    showStatus(`You're signed in as ${user.name}. Use Profile to update your RSVP or Sign Out to switch accounts.`);
   }
+  if (profileForm) {
+    document.querySelector("#profile-signin").hidden = true;
+    profileForm.querySelector("#profile-name").textContent = user.name;
+    profileForm.querySelector("#rsvp").value = user.rsvp ?? "";
+    profileForm.hidden = false;
+    profileForm.querySelector("button").disabled = false;
+  }
+}
+
+if (profileForm) {
+  profileForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    const button = profileForm.querySelector("button");
+    button.disabled = true;
+    button.textContent = "Saving...";
+    showStatus("");
+    try {
+      if (!currentUser) throw new Error("Please sign in to update your RSVP.");
+      const rsvp = profileForm.querySelector("#rsvp").value;
+      if (!RSVP_VALUES.includes(rsvp)) throw new Error("Choose Yes, Maybe, or No for your RSVP.");
+      const updated = await request("/profile", {
+        data: { rsvp }, token: sessionStorage.getItem(SESSION_KEY)
+      });
+      if (!validUser(updated.user) || updated.user.id !== currentUser.id || updated.user.rsvp !== rsvp) {
+        throw new Error("The account service returned an invalid profile update.");
+      }
+      currentUser = updated.user;
+      showStatus("Your RSVP has been updated.");
+    } catch (error) {
+      showStatus(error.message, true);
+      if (error instanceof RequestError && error.status === 401) {
+        sessionStorage.removeItem(SESSION_KEY);
+        location.assign("login.html");
+      }
+    } finally {
+      button.disabled = false;
+      button.textContent = "Save RSVP";
+      busy = false;
+    }
+  });
 }
 
 if (form) {
@@ -161,7 +212,7 @@ if (form) {
 
 async function initialize() {
   try {
-    if (!API_BASE_URL && !["localhost", "127.0.0.1"].includes(location.hostname) && !form) return;
+    if (!API_BASE_URL && !["localhost", "127.0.0.1"].includes(location.hostname) && !form && !profileForm) return;
     apiBase();
     if (!window.isSecureContext || !crypto.subtle) {
       throw new Error("Sign-in requires HTTPS or a localhost preview.");

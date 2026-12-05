@@ -140,6 +140,54 @@ test("invalid RSVP values are rejected without creating accounts; older signup c
     db.prepare("UPDATE users SET rsvp = 'invalid' WHERE id = ?").bind(legacySignup.body.user.id).run(),
     /CHECK constraint failed/
   );
+  const updated = await call("/profile", { data: { rsvp: "maybe" }, token: legacySignup.body.token });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.body.user.rsvp, "maybe");
+});
+
+test("profile updates persist only for the signed-in account, regardless of a supplied user ID", async () => {
+  const own = await signup("Profile Trainer", "Testmon", "maybe");
+  const other = await signup("Protected Trainer", "Testmon", "no");
+  const token = own.result.body.token;
+  for (const rsvp of ["yes", "maybe", "no"]) {
+    const updated = await call("/profile", {
+      data: { rsvp, id: other.result.body.user.id, name: "Changed Name" }, token
+    });
+    assert.equal(updated.status, 200);
+    assert.deepEqual(updated.body.user, { ...own.result.body.user, rsvp });
+    const session = await call("/session", { token });
+    assert.equal(session.body.user.rsvp, rsvp);
+    const protectedUser = await db.prepare("SELECT name, rsvp FROM users WHERE id = ?")
+      .bind(other.result.body.user.id).first();
+    assert.deepEqual(protectedUser, { name: "Protected Trainer", rsvp: "no" });
+  }
+});
+
+test("profile edits reject missing, expired, or revoked sessions without changing RSVP", async () => {
+  const account = await signup("Profile Session Trainer", "Testmon", "maybe");
+  const data = { rsvp: "yes" };
+  assert.equal((await call("/profile", { data })).status, 401);
+  assert.equal((await call("/profile", { data, token: randomKey() })).status, 401);
+  await db.prepare("UPDATE sessions SET expires_at = 0 WHERE user_id = ?")
+    .bind(account.result.body.user.id).run();
+  assert.equal((await call("/profile", { data, token: account.result.body.token })).status, 401);
+  const freshLogin = await call("/login", {
+    data: { name: "Profile Session Trainer", credential: account.credential, scheme: CREDENTIAL_SCHEME }
+  });
+  assert.equal(freshLogin.status, 200);
+  await call("/logout", { token: freshLogin.body.token });
+  assert.equal((await call("/profile", { data, token: freshLogin.body.token })).status, 401);
+  const row = await db.prepare("SELECT rsvp FROM users WHERE id = ?").bind(account.result.body.user.id).first();
+  assert.equal(row.rsvp, "maybe");
+});
+
+test("invalid profile RSVP choices leave the stored response unchanged", async () => {
+  const account = await signup("Profile Validation Trainer", "Testmon", "maybe");
+  for (const rsvp of [undefined, null, "", "Yes", "unknown", false, ["yes"]]) {
+    assert.equal((await call("/profile", { data: { rsvp }, token: account.result.body.token })).status, 400);
+  }
+  const row = await db.prepare("SELECT rsvp FROM users WHERE id = ?").bind(account.result.body.user.id).first();
+  assert.equal(row.rsvp, "maybe");
 });
 
 test("wrong credentials and unknown names have the same error and stable challenge shape", async () => {

@@ -33,9 +33,10 @@ the production bundle. Stop development servers with Ctrl+C.
 - `faq.html`: collapsible questions with placeholder answers.
 - `login.html`: name/favorite-Pokemon sign-in with a Sign Up link.
 - `signup.html`: account creation with a required RSVP choice and a Sign In link.
+- `profile.html`: signed-in guest profile with editable RSVP.
 
 All pages use `styles.css` and include the same navigation bar. When changing
-navigation, update it in all eight HTML files. Replace the placeholder content
+navigation, update it in all nine HTML files. Replace the placeholder content
 as event details become available.
 
 ## Accounts
@@ -46,12 +47,14 @@ Names are unique after Unicode normalization, trimming, whitespace collapsing,
 and lowercasing. Favorite Pokemon answers ignore capitalization and extra spaces;
 they are not restricted to a particular Pokemon list.
 
-Sign Up requires an RSVP: Yes, Maybe, or No (why are you registering?). D1 stores
+Sign Up requires an RSVP: Yes, Maybe, or No. D1 stores
 these as `yes`, `maybe`, or `no` on the user record and returns them with account
 sessions. Existing accounts retain an unset (`NULL`) RSVP. For deployment
 compatibility, older signup clients that omit the field also remain unset;
-provided values outside the three choices are rejected. RSVP editing is planned
-for a future update, as the signup reminder explains.
+provided values outside the three choices are rejected. Signed-in guests get a
+Profile button beside Sign Out and can save a new RSVP on their profile. Updates
+use the authenticated session's account ID, never an ID supplied by the browser.
+Signed-out visitors see a sign-in prompt instead of the profile form.
 
 The browser derives a 256-bit key using PBKDF2-SHA256 with 600,000 iterations and a
 random 32-byte account salt. This keeps slow hashing out of Workers Free's 10 ms CPU
@@ -70,7 +73,8 @@ do not add untrusted scripts to the site.
 
 The API permits only the configured website origin. Rate limits allow 60 signups
 per IP per hour, 120 salt requests and 60 login attempts per IP per 15-minute
-window, and 20 login attempts per normalized name per 15-minute window. Limits
+window, 20 login attempts per normalized name per 15-minute window, and 60 profile
+update attempts per signed-in account per hour. Limits
 include successful requests. Hourly cleanup removes expired sessions and buckets.
 There is no account recovery, email verification, or invitation enforcement yet.
 Keep `AUTH_SECRET` stable; losing or rotating it invalidates credential verifiers.

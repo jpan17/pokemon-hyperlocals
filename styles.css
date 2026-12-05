@@ -97,6 +97,7 @@ nav a {
   text-decoration: none;
 }
 nav a:hover { background: #ece8df; }
+nav a.nav-profile { border: 1px solid var(--line); }
 nav a.nav-login { background: var(--red); color: white; }
 nav a.nav-login:hover { background: #962c27; }
 nav a[aria-current="page"],
@@ -254,6 +255,7 @@ h2 { font-size: 28px; letter-spacing: -0.8px; margin: 0; }
 .auth-fields .button:not(:disabled) { cursor: pointer; }
 .auth-fields .button:disabled { background: var(--muted); cursor: not-allowed; }
 .auth-switch { margin: 24px 0 0; text-align: center; font-size: 14px; line-height: 1.7; }
+#profile-name { overflow-wrap: anywhere; }
 #auth-status { color: var(--red); font-size: 14px; line-height: 1.7; }
 .session-status { margin: 24px 0; }
 .faq-list { display: grid; gap: 12px; }
