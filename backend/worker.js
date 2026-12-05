@@ -37,6 +37,13 @@ function validName(value) {
   }
 }
 
+function validRsvp(value) {
+  if (!RSVP_VALUES.includes(value)) {
+    throw new ApiError(400, "Choose Yes, Maybe, or No for your RSVP.");
+  }
+  return value;
+}
+
 async function readJson(request) {
   if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     throw new ApiError(415, "Send an application/json request.");
@@ -105,6 +112,17 @@ function bearerToken(request) {
   return match[1];
 }
 
+async function requireSession(request, env) {
+  const hash = await tokenHash(bearerToken(request));
+  const session = await env.DB.prepare(
+    `SELECT users.id, users.name, users.rsvp, sessions.expires_at FROM sessions
+     JOIN users ON users.id = sessions.user_id
+     WHERE sessions.token_hash = ? AND sessions.expires_at > ?`
+  ).bind(hash, Math.floor(Date.now() / 1000)).first();
+  if (!session) throw new ApiError(401, "Your session has expired. Please sign in again.");
+  return session;
+}
+
 async function route(request, env, path) {
   if (!HEX_KEY.test(env.AUTH_SECRET ?? "")) {
     throw new ApiError(503, "The account service has not been configured yet.");
@@ -116,14 +134,22 @@ async function route(request, env, path) {
     return json({ ready: true });
   }
   if (path === "/session" && request.method === "GET") {
-    const hash = await tokenHash(bearerToken(request));
-    const session = await env.DB.prepare(
-      `SELECT users.id, users.name, users.rsvp, sessions.expires_at FROM sessions
-       JOIN users ON users.id = sessions.user_id
-       WHERE sessions.token_hash = ? AND sessions.expires_at > ?`
-    ).bind(hash, Math.floor(Date.now() / 1000)).first();
-    if (!session) throw new ApiError(401, "Your session has expired. Please sign in again.");
+    const session = await requireSession(request, env);
     return json({ user: { id: session.id, name: session.name, rsvp: session.rsvp }, expiresAt: session.expires_at });
+  }
+  if (path === "/profile") {
+    if (request.method !== "POST") {
+      throw new ApiError(405, "Use POST for this endpoint.", { Allow: "POST" });
+    }
+    const session = await requireSession(request, env);
+    await rateLimit(env, "profile", session.id, 60, 3600);
+    const data = await readJson(request);
+    const rsvp = validRsvp(data.rsvp);
+    const user = await env.DB.prepare(
+      "UPDATE users SET rsvp = ? WHERE id = ? RETURNING id, name, rsvp"
+    ).bind(rsvp, session.id).first();
+    if (!user) throw new ApiError(401, "Please sign in again.");
+    return json({ user });
   }
   if (path === "/logout" && request.method === "POST") {
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?")
@@ -151,11 +177,8 @@ async function route(request, env, path) {
     throw new ApiError(400, "Invalid sign-in credential. Please reload the page and try again.");
   }
   if (path === "/signup") {
-    if (data.rsvp !== undefined && !RSVP_VALUES.includes(data.rsvp)) {
-      throw new ApiError(400, "Choose Yes, Maybe, or No for your RSVP.");
-    }
     // Older deployed signup screens omit RSVP; preserve that as unset, not an attendance choice.
-    const rsvp = data.rsvp === undefined ? null : data.rsvp;
+    const rsvp = data.rsvp === undefined ? null : validRsvp(data.rsvp);
     if (typeof data.salt !== "string" || !HEX_KEY.test(data.salt)) {
       throw new ApiError(400, "Invalid account salt. Please reload the page and try again.");
     }
