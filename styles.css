@@ -245,8 +245,11 @@ h2 { font-size: 28px; letter-spacing: -0.8px; margin: 0; }
 .auth-fields { display: grid; gap: 20px; }
 .auth-field { display: grid; gap: 8px; }
 .auth-field label { font-size: 14px; font-weight: 600; }
-.auth-field input { width: 100%; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; }
-.auth-field input:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+.auth-field input,
+.auth-field select { width: 100%; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; }
+.auth-field input:focus-visible,
+.auth-field select:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+.field-hint { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .auth-fields .button { width: 100%; border: 0; font-family: inherit; }
 .auth-fields .button:not(:disabled) { cursor: pointer; }
 .auth-fields .button:disabled { background: var(--muted); cursor: not-allowed; }

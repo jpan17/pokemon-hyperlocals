@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Miniflare } from "miniflare";
 import { CREDENTIAL_SCHEME, deriveCredential, normalizeName, normalizePokemon, randomKey } from "../auth-credentials.js";
@@ -18,9 +18,18 @@ before(async () => {
     bindings: { AUTH_SECRET: "a".repeat(64), ALLOWED_ORIGIN: origin }
   });
   db = await mf.getD1Database("DB");
-  const schema = await readFile("backend/migrations/0001_accounts.sql", "utf8");
-  for (const statement of schema.split(";").filter((part) => part.trim())) {
-    await db.prepare(statement).run();
+  const migrations = (await readdir("backend/migrations")).filter((file) => file.endsWith(".sql")).sort();
+  for (const migration of migrations) {
+    const schema = await readFile(`backend/migrations/${migration}`, "utf8");
+    for (const statement of schema.split(";").filter((part) => part.trim())) {
+      await db.prepare(statement).run();
+    }
+    if (migration === "0001_accounts.sql") {
+      await db.prepare(
+        `INSERT INTO users (id, name, name_key, client_salt, storage_salt, credential_hash, created_at)
+         VALUES ('legacy', 'Legacy Trainer', 'legacy trainer', ?, ?, ?, 0)`
+      ).bind("b".repeat(64), "c".repeat(64), "d".repeat(64)).run();
+    }
   }
 });
 
@@ -40,12 +49,12 @@ async function call(path, { data, token, ip = "192.0.2.1", requestOrigin = origi
   return { status: response.status, headers: response.headers, body: await response.json() };
 }
 
-async function signup(name, pokemon = "Testmon") {
+async function signup(name, pokemon = "Testmon", rsvp = "yes") {
   const salt = randomKey();
   const credential = await deriveCredential(pokemon, salt);
   return {
     salt, credential,
-    result: await call("/signup", { data: { name, salt, credential, scheme: CREDENTIAL_SCHEME } })
+    result: await call("/signup", { data: { name, salt, credential, scheme: CREDENTIAL_SCHEME, rsvp } })
   };
 }
 
@@ -88,6 +97,7 @@ test("login, session lookup, revocation, and expiration work against D1", async 
   const login = await call("/login", { data: { name: "TEST TRAINER", credential, scheme: CREDENTIAL_SCHEME } });
   assert.equal(login.status, 200);
   assert.equal(login.body.user.name, "Test Trainer");
+  assert.equal(login.body.user.rsvp, "yes");
   const session = await call("/session", { token: login.body.token });
   assert.equal(session.status, 200);
   assert.deepEqual(session.body.user, login.body.user);
@@ -97,6 +107,39 @@ test("login, session lookup, revocation, and expiration work against D1", async 
   await db.prepare("UPDATE sessions SET expires_at = 0 WHERE user_id = ?")
     .bind(expiring.result.body.user.id).run();
   assert.equal((await call("/session", { token: expiring.result.body.token })).status, 401);
+});
+
+test("RSVP migration preserves existing accounts and signup stores all three attendance choices", async () => {
+  const legacy = await db.prepare("SELECT name, credential_hash, rsvp FROM users WHERE id = 'legacy'").first();
+  assert.equal(legacy.name, "Legacy Trainer");
+  assert.equal(legacy.credential_hash, "d".repeat(64));
+  assert.equal(legacy.rsvp, null);
+  for (const rsvp of ["yes", "maybe", "no"]) {
+    const account = await signup(`RSVP ${rsvp}`, "Testmon", rsvp);
+    assert.equal(account.result.status, 201);
+    assert.equal(account.result.body.user.rsvp, rsvp);
+    const row = await db.prepare("SELECT rsvp FROM users WHERE id = ?").bind(account.result.body.user.id).first();
+    assert.equal(row.rsvp, rsvp);
+    const session = await call("/session", { token: account.result.body.token });
+    assert.equal(session.body.user.rsvp, rsvp);
+  }
+});
+
+test("invalid RSVP values are rejected without creating accounts; older signup clients remain supported", async () => {
+  const data = { name: "Invalid RSVP", salt: randomKey(), credential: randomKey(), scheme: CREDENTIAL_SCHEME };
+  for (const rsvp of ["Yes", "", "unknown", null, false, 1, ["yes"]]) {
+    assert.equal((await call("/signup", { data: { ...data, rsvp } })).status, 400);
+  }
+  assert.equal(await db.prepare("SELECT id FROM users WHERE name_key = 'invalid rsvp'").first(), null);
+  const legacySignup = await call("/signup", { data: { ...data, name: "Old Signup Screen" } });
+  assert.equal(legacySignup.status, 201);
+  assert.equal(legacySignup.body.user.rsvp, null);
+  const row = await db.prepare("SELECT rsvp FROM users WHERE id = ?").bind(legacySignup.body.user.id).first();
+  assert.equal(row.rsvp, null);
+  await assert.rejects(
+    db.prepare("UPDATE users SET rsvp = 'invalid' WHERE id = ?").bind(legacySignup.body.user.id).run(),
+    /CHECK constraint failed/
+  );
 });
 
 test("wrong credentials and unknown names have the same error and stable challenge shape", async () => {

@@ -1,4 +1,4 @@
-import { CREDENTIAL_SCHEME, HEX_KEY, normalizeName, randomKey, toHex } from "../auth-credentials.js";
+import { CREDENTIAL_SCHEME, HEX_KEY, RSVP_VALUES, normalizeName, randomKey, toHex } from "../auth-credentials.js";
 
 const encoder = new TextEncoder();
 const SESSION_SECONDS = 24 * 60 * 60;
@@ -96,7 +96,7 @@ async function createSession(env, user) {
   await env.DB.prepare(
     "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)"
   ).bind(await tokenHash(token), user.id, expiresAt).run();
-  return { token, expiresAt, user: { id: user.id, name: user.name } };
+  return { token, expiresAt, user: { id: user.id, name: user.name, rsvp: user.rsvp } };
 }
 
 function bearerToken(request) {
@@ -118,12 +118,12 @@ async function route(request, env, path) {
   if (path === "/session" && request.method === "GET") {
     const hash = await tokenHash(bearerToken(request));
     const session = await env.DB.prepare(
-      `SELECT users.id, users.name, sessions.expires_at FROM sessions
+      `SELECT users.id, users.name, users.rsvp, sessions.expires_at FROM sessions
        JOIN users ON users.id = sessions.user_id
        WHERE sessions.token_hash = ? AND sessions.expires_at > ?`
     ).bind(hash, Math.floor(Date.now() / 1000)).first();
     if (!session) throw new ApiError(401, "Your session has expired. Please sign in again.");
-    return json({ user: { id: session.id, name: session.name }, expiresAt: session.expires_at });
+    return json({ user: { id: session.id, name: session.name, rsvp: session.rsvp }, expiresAt: session.expires_at });
   }
   if (path === "/logout" && request.method === "POST") {
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?")
@@ -151,6 +151,11 @@ async function route(request, env, path) {
     throw new ApiError(400, "Invalid sign-in credential. Please reload the page and try again.");
   }
   if (path === "/signup") {
+    if (data.rsvp !== undefined && !RSVP_VALUES.includes(data.rsvp)) {
+      throw new ApiError(400, "Choose Yes, Maybe, or No for your RSVP.");
+    }
+    // Older deployed signup screens omit RSVP; preserve that as unset, not an attendance choice.
+    const rsvp = data.rsvp === undefined ? null : data.rsvp;
     if (typeof data.salt !== "string" || !HEX_KEY.test(data.salt)) {
       throw new ApiError(400, "Invalid account salt. Please reload the page and try again.");
     }
@@ -158,16 +163,16 @@ async function route(request, env, path) {
     const storageSalt = randomKey();
     const hash = await hmac(env.AUTH_SECRET, `credential:${storageSalt}:${data.credential}`);
     const user = await env.DB.prepare(
-      `INSERT INTO users (id, name, name_key, client_salt, storage_salt, credential_hash, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(name_key) DO NOTHING RETURNING id, name`
-    ).bind(id, name, nameKey, data.salt, storageSalt, hash, Math.floor(Date.now() / 1000)).first();
+      `INSERT INTO users (id, name, name_key, client_salt, storage_salt, credential_hash, created_at, rsvp)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(name_key) DO NOTHING RETURNING id, name, rsvp`
+    ).bind(id, name, nameKey, data.salt, storageSalt, hash, Math.floor(Date.now() / 1000), rsvp).first();
     if (!user) throw new ApiError(409, "That name is already registered. Add a surname or initial, or sign in.");
     return json(await createSession(env, user), 201);
   }
 
   await rateLimit(env, "login-name", nameKey, 20, 900);
   const user = await env.DB.prepare(
-    "SELECT id, name, storage_salt, credential_hash FROM users WHERE name_key = ?"
+    "SELECT id, name, rsvp, storage_salt, credential_hash FROM users WHERE name_key = ?"
   ).bind(nameKey).first();
   const hash = await hmac(env.AUTH_SECRET, `credential:${user?.storage_salt ?? "unknown"}:${data.credential}`);
   const expected = user?.credential_hash ?? "0".repeat(64);

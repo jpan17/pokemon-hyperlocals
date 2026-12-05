@@ -26,21 +26,27 @@
       <h1>Sign Up</h1>
       <p class="page-description">Your trainer account starts here.</p>
       <section class="auth-card" aria-label="Create an account">
-        <p class="auth-notice" id="auth-notice">For casual event identification only. Use your name and favorite Pokemon, not a real password. Names must be unique; add a surname or initial if needed.</p>
+        <p class="auth-notice" id="auth-notice">Use your name and favorite Pokemon, not a real password. I make no security promises ✌️. Also please don't log in as someone else even if you do know their favorite Pokemon lol</p>
         <p id="auth-status" role="status" hidden></p>
         <noscript>Account creation requires JavaScript. Please enable it to continue.</noscript>
         <form class="auth-fields" data-auth-form="signup" method="post" action="signup.html" aria-describedby="auth-notice">
           <div class="auth-field">
-            <label for="username">Name</label>
+            <label for="username">Name (First and Last)</label>
             <input id="username" type="text" autocomplete="name" maxlength="80" required aria-describedby="auth-notice">
           </div>
           <div class="auth-field">
             <label for="password">Favorite Pokemon</label>
-            <input id="password" type="password" autocomplete="off" maxlength="80" required aria-describedby="auth-notice">
+            <input id="password" type="text" autocomplete="off" maxlength="80" required aria-describedby="auth-notice">
           </div>
           <div class="auth-field">
-            <label for="confirm-password">Confirm favorite Pokemon</label>
-            <input id="confirm-password" type="password" autocomplete="off" maxlength="80" required aria-describedby="auth-notice">
+            <label for="rsvp">Will you attend the Hyperlocals?</label>
+            <select id="rsvp" required aria-describedby="rsvp-reminder">
+              <option value="" disabled selected>Choose your RSVP</option>
+              <option value="yes">Yes</option>
+              <option value="maybe">Maybe</option>
+              <option value="no">No (why are you registering?)</option>
+            </select>
+            <p id="rsvp-reminder" class="field-hint">You can change your RSVP later. Editing will be available in a future update.</p>
           </div>
           <button class="button" type="submit" disabled>Sign Up</button>
         </form>

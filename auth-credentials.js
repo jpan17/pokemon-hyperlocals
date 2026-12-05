@@ -1,6 +1,7 @@
 export const KDF_ITERATIONS = 600_000;
 export const CREDENTIAL_SCHEME = "pbkdf2-sha256-600000-v1";
 export const HEX_KEY = /^[a-f0-9]{64}$/;
+export const RSVP_VALUES = ["yes", "maybe", "no"];
 
 function normalizeText(value, label) {
   if (typeof value !== "string" || /[\p{Cc}\p{Cf}]/u.test(value)) {

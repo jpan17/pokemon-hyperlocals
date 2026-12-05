@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "./auth-config.js";
-import { CREDENTIAL_SCHEME, HEX_KEY, deriveCredential, normalizeName, normalizePokemon, randomKey } from "./auth-credentials.js";
+import { CREDENTIAL_SCHEME, HEX_KEY, RSVP_VALUES, deriveCredential, normalizeName, normalizePokemon, randomKey } from "./auth-credentials.js";
 
 const SESSION_KEY = "hyperlocal.session.v1";
 const form = document.querySelector("[data-auth-form]");
@@ -74,7 +74,8 @@ async function request(path, { data, token } = {}) {
 }
 
 function validUser(user) {
-  return user && typeof user.id === "string" && typeof user.name === "string";
+  return user && typeof user.id === "string" && typeof user.name === "string" &&
+    (user.rsvp === null || RSVP_VALUES.includes(user.rsvp));
 }
 
 function saveSession(session) {
@@ -128,8 +129,9 @@ if (form) {
       const { name } = normalizeName(form.querySelector("#username").value);
       const pokemon = normalizePokemon(form.querySelector("#password").value);
       const signingUp = form.dataset.authForm === "signup";
-      if (signingUp && normalizePokemon(form.querySelector("#confirm-password").value) !== pokemon) {
-        throw new Error("The favorite Pokemon entries don't match.");
+      const rsvp = signingUp ? form.querySelector("#rsvp").value : null;
+      if (signingUp && !RSVP_VALUES.includes(rsvp)) {
+        throw new Error("Choose Yes, Maybe, or No for your RSVP.");
       }
       const challenge = signingUp
         ? { salt: randomKey(), scheme: CREDENTIAL_SCHEME }
@@ -141,7 +143,7 @@ if (form) {
       const session = await request(signingUp ? "/signup" : "/login", {
         data: {
           name, credential, scheme: CREDENTIAL_SCHEME,
-          ...(signingUp ? { salt: challenge.salt } : {})
+          ...(signingUp ? { salt: challenge.salt, rsvp } : {})
         }
       });
       form.reset();
