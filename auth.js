@@ -1,0 +1,194 @@
+import { API_BASE_URL } from "./auth-config.js";
+import { CREDENTIAL_SCHEME, HEX_KEY, deriveCredential, normalizeName, normalizePokemon, randomKey } from "./auth-credentials.js";
+
+const SESSION_KEY = "hyperlocal.session.v1";
+const form = document.querySelector("[data-auth-form]");
+const loginLink = document.querySelector(".nav-login");
+let busy = false;
+
+class RequestError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function showStatus(message, isError = false) {
+  let status = document.querySelector("#auth-status");
+  if (!status) {
+    status = document.createElement("p");
+    status.id = "auth-status";
+    status.className = "session-status";
+    document.querySelector("main").prepend(status);
+  }
+  status.setAttribute("role", isError ? "alert" : "status");
+  status.textContent = message;
+  status.hidden = !message;
+}
+
+function apiBase() {
+  const local = ["localhost", "127.0.0.1"].includes(location.hostname);
+  const value = local ? "http://127.0.0.1:8787" : API_BASE_URL;
+  if (!value) throw new Error("Accounts aren't connected yet. Please try again after the backend is deployed.");
+  const url = new URL(value);
+  if (url.protocol !== "https:" && !(local && url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) {
+    throw new Error("The account service must use HTTPS.");
+  }
+  if (url.pathname !== "/" || url.search || url.hash || url.username || url.password) {
+    throw new Error("The account service URL is not configured correctly.");
+  }
+  return url.origin;
+}
+
+async function request(path, { data, token } = {}) {
+  const base = apiBase();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  let response;
+  try {
+    response = await fetch(`${base}${path}`, {
+      method: data !== undefined || path === "/logout" ? "POST" : "GET",
+      headers: {
+        ...(data !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
+      credentials: "omit",
+      cache: "no-store",
+      signal: controller.signal
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      let message = typeof payload.error === "string" ? payload.error : "The account request failed.";
+      const retry = Number(response.headers.get("Retry-After"));
+      if (response.status === 429 && retry > 0) message += ` Wait about ${Math.ceil(retry / 60)} minute(s).`;
+      throw new RequestError(message, response.status);
+    }
+    return payload;
+  } catch (error) {
+    if (error instanceof RequestError) throw error;
+    throw new Error("Couldn't reach the account service. Please check your connection and try again.");
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function validUser(user) {
+  return user && typeof user.id === "string" && typeof user.name === "string";
+}
+
+function saveSession(session) {
+  if (!HEX_KEY.test(session.token ?? "") || !validUser(session.user) ||
+      !Number.isInteger(session.expiresAt) || session.expiresAt <= Date.now() / 1000) {
+    throw new Error("The account service returned an invalid session.");
+  }
+  try {
+    sessionStorage.setItem(SESSION_KEY, session.token);
+  } catch {
+    throw new Error("Sign-in succeeded, but your browser couldn't save the session. Enable browser storage and sign in again.");
+  }
+}
+
+function displayUser(user) {
+  loginLink.textContent = "Sign Out";
+  loginLink.title = `Signed in as ${user.name}`;
+  loginLink.removeAttribute("aria-current");
+  loginLink.addEventListener("click", async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    try {
+      await request("/logout", { token: sessionStorage.getItem(SESSION_KEY) });
+      sessionStorage.removeItem(SESSION_KEY);
+      location.assign("login.html");
+    } catch (error) {
+      showStatus(error.message, true);
+    } finally {
+      busy = false;
+    }
+  });
+  if (form) {
+    form.hidden = true;
+    document.querySelector(".auth-switch").hidden = true;
+    showStatus(`You're signed in as ${user.name}. Use Sign Out to switch accounts.`);
+  }
+}
+
+if (form) {
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    const originalLabel = button.textContent;
+    button.textContent = "Please wait...";
+    showStatus("");
+    try {
+      const { name } = normalizeName(form.querySelector("#username").value);
+      const pokemon = normalizePokemon(form.querySelector("#password").value);
+      const signingUp = form.dataset.authForm === "signup";
+      if (signingUp && normalizePokemon(form.querySelector("#confirm-password").value) !== pokemon) {
+        throw new Error("The favorite Pokemon entries don't match.");
+      }
+      const challenge = signingUp
+        ? { salt: randomKey(), scheme: CREDENTIAL_SCHEME }
+        : await request("/challenge", { data: { name } });
+      if (challenge.scheme !== CREDENTIAL_SCHEME) {
+        throw new Error("This sign-in method has changed. Please reload the page.");
+      }
+      const credential = await deriveCredential(pokemon, challenge.salt);
+      const session = await request(signingUp ? "/signup" : "/login", {
+        data: {
+          name, credential, scheme: CREDENTIAL_SCHEME,
+          ...(signingUp ? { salt: challenge.salt } : {})
+        }
+      });
+      form.reset();
+      saveSession(session);
+      location.assign("index.html");
+    } catch (error) {
+      showStatus(error.message, true);
+    } finally {
+      button.disabled = false;
+      button.textContent = originalLabel;
+      busy = false;
+    }
+  });
+}
+
+async function initialize() {
+  try {
+    if (!API_BASE_URL && !["localhost", "127.0.0.1"].includes(location.hostname) && !form) return;
+    apiBase();
+    if (!window.isSecureContext || !crypto.subtle) {
+      throw new Error("Sign-in requires HTTPS or a localhost preview.");
+    }
+    let token = sessionStorage.getItem(SESSION_KEY);
+    if (token && !HEX_KEY.test(token)) {
+      sessionStorage.removeItem(SESSION_KEY);
+      token = null;
+      showStatus("Your saved session is invalid. Please sign in again.", true);
+    }
+    if (token) {
+      try {
+        const session = await request("/session", { token });
+        if (!validUser(session.user)) throw new Error("The account service returned an invalid user.");
+        displayUser(session.user);
+        return;
+      } catch (error) {
+        if (!(error instanceof RequestError) || error.status !== 401) throw error;
+        sessionStorage.removeItem(SESSION_KEY);
+        showStatus(error.message, true);
+      }
+    }
+    if (form) {
+      await request("/health");
+      form.querySelector("button").disabled = false;
+    }
+  } catch (error) {
+    showStatus(error.message, true);
+  }
+}
+
+initialize();

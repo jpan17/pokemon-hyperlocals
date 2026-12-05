@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#b83832">
+    <title>Sign Up | Pokemon Hyperlocal Invitational</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="index.html" aria-label="Pokemon Hyperlocal Invitational home">
+        <span class="ball-mark" aria-hidden="true"></span>
+        <span>Pokemon Hyperlocal<span class="brand-subtitle">Invitational</span></span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="index.html">Home</a>
+        <a href="main-events.html">Main Events</a>
+        <a href="side-events.html">Side Events</a>
+        <a href="faq.html">FAQ</a>
+        <a class="nav-login" href="login.html" aria-current="location">Login</a>
+      </nav>
+    </header>
+    <main id="main" class="interior auth-page">
+      <h1>Sign Up</h1>
+      <p class="page-description">Your trainer account starts here.</p>
+      <section class="auth-card" aria-label="Create an account">
+        <p class="auth-notice" id="auth-notice">For casual event identification only. Use your name and favorite Pokemon, not a real password. Names must be unique; add a surname or initial if needed.</p>
+        <p id="auth-status" role="status" hidden></p>
+        <noscript>Account creation requires JavaScript. Please enable it to continue.</noscript>
+        <form class="auth-fields" data-auth-form="signup" method="post" action="signup.html" aria-describedby="auth-notice">
+          <div class="auth-field">
+            <label for="username">Name</label>
+            <input id="username" type="text" autocomplete="name" maxlength="80" required aria-describedby="auth-notice">
+          </div>
+          <div class="auth-field">
+            <label for="password">Favorite Pokemon</label>
+            <input id="password" type="password" autocomplete="off" maxlength="80" required aria-describedby="auth-notice">
+          </div>
+          <div class="auth-field">
+            <label for="confirm-password">Confirm favorite Pokemon</label>
+            <input id="confirm-password" type="password" autocomplete="off" maxlength="80" required aria-describedby="auth-notice">
+          </div>
+          <button class="button" type="submit" disabled>Sign Up</button>
+        </form>
+        <p class="auth-switch">Already have an account? <a class="text-link" href="login.html">Sign In</a></p>
+      </section>
+    </main>
+    <footer class="site-footer"><span>Pokemon Hyperlocal Invitational</span><span>A fan-hosted gathering, not an official Pokemon event.</span></footer>
+    <script type="module" src="auth.js"></script>
+  </body>
+</html>

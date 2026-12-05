@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { after, before, test } from "node:test";
+import { Miniflare } from "miniflare";
+import { CREDENTIAL_SCHEME, deriveCredential, normalizeName, normalizePokemon, randomKey } from "../auth-credentials.js";
+
+const origin = "https://event.example";
+let mf;
+let db;
+
+before(async () => {
+  mf = new Miniflare({
+    modules: true,
+    scriptPath: "backend/worker.js",
+    modulesRules: [{ type: "ESModule", include: ["**/*.js"] }],
+    compatibilityDate: "2026-07-01",
+    d1Databases: ["DB"],
+    bindings: { AUTH_SECRET: "a".repeat(64), ALLOWED_ORIGIN: origin }
+  });
+  db = await mf.getD1Database("DB");
+  const schema = await readFile("backend/migrations/0001_accounts.sql", "utf8");
+  for (const statement of schema.split(";").filter((part) => part.trim())) {
+    await db.prepare(statement).run();
+  }
+});
+
+after(async () => { await mf?.dispose(); });
+
+async function call(path, { data, token, ip = "192.0.2.1", requestOrigin = origin, body, contentType = "application/json" } = {}) {
+  const response = await mf.dispatchFetch(`https://api.example${path}`, {
+    method: data !== undefined || body !== undefined || path === "/logout" ? "POST" : "GET",
+    headers: {
+      Origin: requestOrigin,
+      "CF-Connecting-IP": ip,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(data !== undefined || body !== undefined ? { "Content-Type": contentType } : {})
+    },
+    ...(data !== undefined ? { body: JSON.stringify(data) } : body !== undefined ? { body } : {})
+  });
+  return { status: response.status, headers: response.headers, body: await response.json() };
+}
+
+async function signup(name, pokemon = "Testmon") {
+  const salt = randomKey();
+  const credential = await deriveCredential(pokemon, salt);
+  return {
+    salt, credential,
+    result: await call("/signup", { data: { name, salt, credential, scheme: CREDENTIAL_SCHEME } })
+  };
+}
+
+test("normalization preserves display names while matching case and spacing", () => {
+  assert.deepEqual(normalizeName("  Test   Trainer "), { name: "Test Trainer", nameKey: "test trainer" });
+  assert.equal(normalizePokemon("  TESTMON "), "testmon");
+  assert.throws(() => normalizeName("\u0000"), /plain text/);
+  assert.throws(() => normalizePokemon(" "), /between/);
+});
+
+test("signup uses distinct salts and non-replayable stored hashes; concurrent duplicate names are rejected", async () => {
+  const first = await signup("Test Trainer");
+  const second = await signup("Other Trainer");
+  assert.equal(first.result.status, 201);
+  assert.equal(second.result.status, 201);
+  assert.notEqual(first.salt, second.salt);
+  assert.notEqual(first.credential, second.credential);
+  const row = await db.prepare("SELECT * FROM users WHERE name_key = ?").bind("test trainer").first();
+  assert.equal(row.name, "Test Trainer");
+  assert.notEqual(row.credential_hash, first.credential);
+  assert.notEqual(row.credential_hash, "Testmon");
+  assert.equal(row.client_salt, first.salt);
+  assert.equal(row.storage_salt.length, 64);
+  const session = await db.prepare("SELECT * FROM sessions WHERE user_id = ?").bind(row.id).first();
+  assert.notEqual(session.token_hash, first.result.body.token);
+  assert.equal(first.result.headers.get("Cache-Control"), "no-store");
+  const attempts = await Promise.all([1, 2].map(() => call("/signup", {
+    data: { name: " RACE Trainer ", salt: randomKey(), credential: first.credential, scheme: CREDENTIAL_SCHEME }
+  })));
+  assert.deepEqual(attempts.map((attempt) => attempt.status).sort(), [201, 409]);
+  const duplicate = await signup("  TEST   trainer ");
+  assert.equal(duplicate.result.status, 409);
+});
+
+test("login, session lookup, revocation, and expiration work against D1", async () => {
+  const challenge = await call("/challenge", { data: { name: " test Trainer " } });
+  assert.equal(challenge.status, 200);
+  assert.equal(challenge.body.scheme, CREDENTIAL_SCHEME);
+  const credential = await deriveCredential(" TESTMON ", challenge.body.salt);
+  const login = await call("/login", { data: { name: "TEST TRAINER", credential, scheme: CREDENTIAL_SCHEME } });
+  assert.equal(login.status, 200);
+  assert.equal(login.body.user.name, "Test Trainer");
+  const session = await call("/session", { token: login.body.token });
+  assert.equal(session.status, 200);
+  assert.deepEqual(session.body.user, login.body.user);
+  assert.equal((await call("/logout", { token: login.body.token })).status, 200);
+  assert.equal((await call("/session", { token: login.body.token })).status, 401);
+  const expiring = await signup("Expiring Trainer");
+  await db.prepare("UPDATE sessions SET expires_at = 0 WHERE user_id = ?")
+    .bind(expiring.result.body.user.id).run();
+  assert.equal((await call("/session", { token: expiring.result.body.token })).status, 401);
+});
+
+test("wrong credentials and unknown names have the same error and stable challenge shape", async () => {
+  const unknown = await call("/challenge", { data: { name: "Unknown Trainer" } });
+  const again = await call("/challenge", { data: { name: "unknown trainer" } });
+  assert.deepEqual(unknown.body, again.body);
+  assert.deepEqual(Object.keys(unknown.body).sort(), ["salt", "scheme"]);
+  const data = { credential: randomKey(), scheme: CREDENTIAL_SCHEME };
+  const wrong = await call("/login", { data: { ...data, name: "Test Trainer" } });
+  const missing = await call("/login", { data: { ...data, name: "Unknown Trainer" } });
+  assert.equal(wrong.status, 401);
+  assert.equal(missing.status, 401);
+  assert.deepEqual(wrong.body, missing.body);
+  assert.equal((await call("/session", { token: "invalid" })).status, 401);
+});
+
+test("malformed input, unsupported schemes, and unexpected origins fail explicitly", async () => {
+  assert.equal((await call("/signup", { body: "{" })).status, 400);
+  assert.equal((await call("/signup", { body: "{}".repeat(3000) })).status, 413);
+  assert.equal((await call("/signup", { data: {}, contentType: "text/plain" })).status, 415);
+  assert.equal((await call("/signup", { data: { name: "", credential: randomKey() } })).status, 400);
+  assert.equal((await call("/signup", {
+    data: { name: "Invalid", credential: randomKey(), salt: randomKey(), scheme: "weak-hash" }
+  })).status, 400);
+  const blocked = await call("/challenge", { data: { name: "Test Trainer" }, requestOrigin: "https://untrusted.example" });
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.headers.get("Access-Control-Allow-Origin"), null);
+  const preflight = await mf.dispatchFetch("https://api.example/signup", {
+    method: "OPTIONS", headers: { Origin: origin, "Access-Control-Request-Method": "POST" }
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), origin);
+});
+
+test("concurrent login attempts cannot bypass account rate limits", async () => {
+  const attempts = await Promise.all(Array.from({ length: 21 }, (_, i) => call("/login", {
+    data: { name: "Limited Trainer", credential: randomKey(), scheme: CREDENTIAL_SCHEME },
+    ip: `192.0.2.${i + 20}`
+  })));
+  assert.equal(attempts.filter((attempt) => attempt.status === 401).length, 20);
+  const limited = attempts.find((attempt) => attempt.status === 429);
+  assert.ok(limited);
+  assert.ok(Number(limited.headers.get("Retry-After")) > 0);
+});
+
+test("scheduled cleanup removes expired sessions and rate-limit buckets", async () => {
+  await db.prepare("INSERT INTO rate_limits (bucket, attempts, expires_at) VALUES ('expired', 1, 0)").run();
+  const worker = await mf.getWorker();
+  await worker.scheduled({ scheduledTime: Date.now(), cron: "0 * * * *" });
+  assert.equal(await db.prepare("SELECT * FROM rate_limits WHERE bucket = 'expired'").first(), null);
+  assert.equal(await db.prepare("SELECT * FROM sessions WHERE expires_at = 0").first(), null);
+});

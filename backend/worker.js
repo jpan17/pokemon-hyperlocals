@@ -1,0 +1,214 @@
+import { CREDENTIAL_SCHEME, HEX_KEY, normalizeName, randomKey, toHex } from "../auth-credentials.js";
+
+const encoder = new TextEncoder();
+const SESSION_SECONDS = 24 * 60 * 60;
+
+class ApiError extends Error {
+  constructor(status, message, headers = {}) {
+    super(message);
+    this.status = status;
+    this.headers = headers;
+  }
+}
+
+function json(data, status = 200, headers = {}) {
+  return Response.json(data, {
+    status,
+    headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers }
+  });
+}
+
+async function hmac(secret, value) {
+  const key = await crypto.subtle.importKey(
+    "raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  return toHex(await crypto.subtle.sign("HMAC", key, encoder.encode(value)));
+}
+
+async function tokenHash(token) {
+  return toHex(await crypto.subtle.digest("SHA-256", encoder.encode(token)));
+}
+
+function validName(value) {
+  try {
+    return normalizeName(value);
+  } catch (error) {
+    throw new ApiError(400, error.message);
+  }
+}
+
+async function readJson(request) {
+  if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    throw new ApiError(415, "Send an application/json request.");
+  }
+  if (!request.body) throw new ApiError(400, "A request body is required.");
+  const reader = request.body.getReader();
+  const chunks = [];
+  let length = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    length += value.length;
+    if (length > 4096) {
+      await reader.cancel();
+      throw new ApiError(413, "The request is too large.");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  let data;
+  try {
+    data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    throw new ApiError(400, "The request must contain valid JSON.");
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new ApiError(400, "The request must contain a JSON object.");
+  }
+  return data;
+}
+
+async function rateLimit(env, scope, identity, limit, seconds) {
+  const now = Math.floor(Date.now() / 1000);
+  const window = Math.floor(now / seconds);
+  const expires = (window + 1) * seconds;
+  const bucket = await hmac(env.AUTH_SECRET, `rate:${scope}:${identity}:${window}`);
+  const row = await env.DB.prepare(
+    `INSERT INTO rate_limits (bucket, attempts, expires_at) VALUES (?, 1, ?)
+     ON CONFLICT(bucket) DO UPDATE SET attempts = attempts + 1 WHERE attempts < ?
+     RETURNING attempts`
+  ).bind(bucket, expires, limit).first();
+  if (!row) {
+    throw new ApiError(429, "Too many attempts. Please try again later.", {
+      "Retry-After": String(expires - now)
+    });
+  }
+}
+
+async function createSession(env, user) {
+  const token = randomKey();
+  const expiresAt = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
+  await env.DB.prepare(
+    "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)"
+  ).bind(await tokenHash(token), user.id, expiresAt).run();
+  return { token, expiresAt, user: { id: user.id, name: user.name } };
+}
+
+function bearerToken(request) {
+  const match = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("Authorization") ?? "");
+  if (!match) throw new ApiError(401, "Please sign in again.");
+  return match[1];
+}
+
+async function route(request, env, path) {
+  if (!HEX_KEY.test(env.AUTH_SECRET ?? "")) {
+    throw new ApiError(503, "The account service has not been configured yet.");
+  }
+  const ip = request.headers.get("CF-Connecting-IP") ?? "local";
+
+  if (path === "/health" && request.method === "GET") {
+    await env.DB.prepare("SELECT 1").first();
+    return json({ ready: true });
+  }
+  if (path === "/session" && request.method === "GET") {
+    const hash = await tokenHash(bearerToken(request));
+    const session = await env.DB.prepare(
+      `SELECT users.id, users.name, sessions.expires_at FROM sessions
+       JOIN users ON users.id = sessions.user_id
+       WHERE sessions.token_hash = ? AND sessions.expires_at > ?`
+    ).bind(hash, Math.floor(Date.now() / 1000)).first();
+    if (!session) throw new ApiError(401, "Your session has expired. Please sign in again.");
+    return json({ user: { id: session.id, name: session.name }, expiresAt: session.expires_at });
+  }
+  if (path === "/logout" && request.method === "POST") {
+    await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?")
+      .bind(await tokenHash(bearerToken(request))).run();
+    return json({ signedOut: true });
+  }
+  if (!["/challenge", "/signup", "/login"].includes(path)) {
+    throw new ApiError(404, "This account endpoint does not exist.");
+  }
+  if (request.method !== "POST") {
+    throw new ApiError(405, "Use POST for this endpoint.", { Allow: "POST" });
+  }
+
+  const data = await readJson(request);
+  const { name, nameKey } = validName(data.name);
+  await rateLimit(env, path, ip, path === "/challenge" ? 120 : 60, path === "/signup" ? 3600 : 900);
+
+  if (path === "/challenge") {
+    const user = await env.DB.prepare("SELECT client_salt FROM users WHERE name_key = ?").bind(nameKey).first();
+    // Unknown names get a stable, indistinguishable salt rather than an existence flag.
+    const salt = user?.client_salt ?? await hmac(env.AUTH_SECRET, `unknown-name:${nameKey}`);
+    return json({ salt, scheme: CREDENTIAL_SCHEME });
+  }
+  if (data.scheme !== CREDENTIAL_SCHEME || typeof data.credential !== "string" || !HEX_KEY.test(data.credential)) {
+    throw new ApiError(400, "Invalid sign-in credential. Please reload the page and try again.");
+  }
+  if (path === "/signup") {
+    if (typeof data.salt !== "string" || !HEX_KEY.test(data.salt)) {
+      throw new ApiError(400, "Invalid account salt. Please reload the page and try again.");
+    }
+    const id = crypto.randomUUID();
+    const storageSalt = randomKey();
+    const hash = await hmac(env.AUTH_SECRET, `credential:${storageSalt}:${data.credential}`);
+    const user = await env.DB.prepare(
+      `INSERT INTO users (id, name, name_key, client_salt, storage_salt, credential_hash, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(name_key) DO NOTHING RETURNING id, name`
+    ).bind(id, name, nameKey, data.salt, storageSalt, hash, Math.floor(Date.now() / 1000)).first();
+    if (!user) throw new ApiError(409, "That name is already registered. Add a surname or initial, or sign in.");
+    return json(await createSession(env, user), 201);
+  }
+
+  await rateLimit(env, "login-name", nameKey, 20, 900);
+  const user = await env.DB.prepare(
+    "SELECT id, name, storage_salt, credential_hash FROM users WHERE name_key = ?"
+  ).bind(nameKey).first();
+  const hash = await hmac(env.AUTH_SECRET, `credential:${user?.storage_salt ?? "unknown"}:${data.credential}`);
+  const expected = user?.credential_hash ?? "0".repeat(64);
+  if (!crypto.subtle.timingSafeEqual(encoder.encode(hash), encoder.encode(expected)) || !user) {
+    throw new ApiError(401, "The name or favorite Pokemon didn't match.");
+  }
+  return json(await createSession(env, user));
+}
+
+export default {
+  async fetch(request, env) {
+    const origin = request.headers.get("Origin");
+    const path = new URL(request.url).pathname;
+    if (!env.ALLOWED_ORIGIN || (origin !== env.ALLOWED_ORIGIN && !(path === "/health" && !origin))) {
+      return json({ error: "This website is not allowed to use the account service." }, 403);
+    }
+    const cors = origin ? {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Expose-Headers": "Retry-After",
+      Vary: "Origin"
+    } : {};
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    try {
+      const response = await route(request, env, path);
+      for (const [key, value] of Object.entries(cors)) response.headers.set(key, value);
+      return response;
+    } catch (error) {
+      if (error instanceof ApiError) {
+        return json({ error: error.message }, error.status, { ...cors, ...error.headers });
+      }
+      console.error("Account service failure", { path, type: error instanceof Error ? error.name : "Unknown" });
+      return json({ error: "The account service is unavailable. Please try again later." }, 500, cors);
+    }
+  },
+  async scheduled(_event, env, context) {
+    const now = Math.floor(Date.now() / 1000);
+    context.waitUntil(env.DB.batch([
+      env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
+      env.DB.prepare("DELETE FROM rate_limits WHERE expires_at <= ?").bind(now)
+    ]));
+  }
+};
