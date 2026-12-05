@@ -32,7 +32,7 @@ the production bundle. Stop development servers with Ctrl+C.
 - `side-events.html`: side events placeholder.
 - `faq.html`: collapsible questions with placeholder answers.
 - `login.html`: name/favorite-Pokemon sign-in with a Sign Up link.
-- `signup.html`: account creation with a Sign In link.
+- `signup.html`: account creation with a required RSVP choice and a Sign In link.
 
 All pages use `styles.css` and include the same navigation bar. When changing
 navigation, update it in all eight HTML files. Replace the placeholder content
@@ -45,6 +45,13 @@ information. A favorite Pokemon is easy to guess: do not reuse a real password.
 Names are unique after Unicode normalization, trimming, whitespace collapsing,
 and lowercasing. Favorite Pokemon answers ignore capitalization and extra spaces;
 they are not restricted to a particular Pokemon list.
+
+Sign Up requires an RSVP: Yes, Maybe, or No (why are you registering?). D1 stores
+these as `yes`, `maybe`, or `no` on the user record and returns them with account
+sessions. Existing accounts retain an unset (`NULL`) RSVP. For deployment
+compatibility, older signup clients that omit the field also remain unset;
+provided values outside the three choices are rejected. RSVP editing is planned
+for a future update, as the signup reminder explains.
 
 The browser derives a 256-bit key using PBKDF2-SHA256 with 600,000 iterations and a
 random 32-byte account salt. This keeps slow hashing out of Workers Free's 10 ms CPU
@@ -90,6 +97,9 @@ The configured API is `https://hyperlocal-auth.jzpan17.workers.dev`.
    It is a public endpoint, not a secret. Set `ALLOWED_ORIGIN` in `wrangler.jsonc`
    to the exact frontend origin, without the repository path.
 7. Publish the frontend through `main`, then verify signup, sign-in, and sign-out.
+
+For updates, apply migrations and deploy the API before publishing the frontend.
+The RSVP migration is additive and preserves existing accounts and sessions.
 
 Until an API URL is configured, production account screens explicitly report
 that they are not connected and keep submission disabled. The site and account
