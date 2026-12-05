@@ -4,9 +4,11 @@ import { CREDENTIAL_SCHEME, HEX_KEY, RSVP_VALUES, deriveCredential, normalizeNam
 const SESSION_KEY = "hyperlocal.session.v1";
 const form = document.querySelector("[data-auth-form]");
 const profileForm = document.querySelector("[data-profile-form]");
+const attendeesSection = document.querySelector("[data-attendees]");
 const loginLink = document.querySelector(".nav-login");
 let busy = false;
 let currentUser = null;
+let loadingAttendees = false;
 
 class RequestError extends Error {
   constructor(message, status) {
@@ -94,6 +96,12 @@ function saveSession(session) {
 
 function displayUser(user) {
   currentUser = user;
+  const attendeesLink = document.createElement("a");
+  attendeesLink.className = "nav-attendees";
+  attendeesLink.href = "attendees.html";
+  attendeesLink.textContent = "Attendees";
+  if (attendeesSection) attendeesLink.setAttribute("aria-current", "page");
+  loginLink.before(attendeesLink);
   const profileLink = document.createElement("a");
   profileLink.className = "nav-profile";
   profileLink.href = "profile.html";
@@ -129,6 +137,60 @@ function displayUser(user) {
     profileForm.hidden = false;
     profileForm.querySelector("button").disabled = false;
   }
+  if (attendeesSection) {
+    document.querySelector("#attendees-signin").hidden = true;
+    attendeesSection.hidden = false;
+  }
+}
+
+async function loadAttendees() {
+  if (!currentUser || loadingAttendees) return;
+  loadingAttendees = true;
+  const button = attendeesSection.querySelector("button");
+  const list = attendeesSection.querySelector("ul");
+  const count = attendeesSection.querySelector("#attendees-count");
+  const empty = attendeesSection.querySelector("#attendees-empty");
+  button.disabled = true;
+  empty.hidden = true;
+  showStatus("Loading attendees...");
+  try {
+    const payload = await request("/attendees", { token: sessionStorage.getItem(SESSION_KEY) });
+    if (!Array.isArray(payload.attendees) ||
+        !payload.attendees.every((attendee) => attendee && typeof attendee.name === "string")) {
+      throw new Error("The account service returned an invalid attendee list.");
+    }
+    list.replaceChildren(...payload.attendees.map(({ name }) => {
+      const item = document.createElement("li");
+      item.textContent = name;
+      return item;
+    }));
+    count.textContent = `${payload.attendees.length} confirmed attendee${payload.attendees.length === 1 ? "" : "s"}`;
+    count.hidden = false;
+    empty.hidden = payload.attendees.length !== 0;
+    showStatus("");
+  } catch (error) {
+    list.replaceChildren();
+    count.hidden = true;
+    showStatus(error.message, true);
+    if (error instanceof RequestError && error.status === 401) {
+      attendeesSection.hidden = true;
+      sessionStorage.removeItem(SESSION_KEY);
+      location.assign("login.html");
+    }
+  } finally {
+    button.disabled = false;
+    loadingAttendees = false;
+  }
+}
+
+if (attendeesSection) {
+  attendeesSection.querySelector("button").addEventListener("click", loadAttendees);
+  const refreshVisibleAttendees = () => {
+    if (!document.hidden) loadAttendees();
+  };
+  setInterval(refreshVisibleAttendees, 30000);
+  document.addEventListener("visibilitychange", refreshVisibleAttendees);
+  window.addEventListener("focus", refreshVisibleAttendees);
 }
 
 if (profileForm) {
@@ -212,7 +274,7 @@ if (form) {
 
 async function initialize() {
   try {
-    if (!API_BASE_URL && !["localhost", "127.0.0.1"].includes(location.hostname) && !form && !profileForm) return;
+    if (!API_BASE_URL && !["localhost", "127.0.0.1"].includes(location.hostname) && !form && !profileForm && !attendeesSection) return;
     apiBase();
     if (!window.isSecureContext || !crypto.subtle) {
       throw new Error("Sign-in requires HTTPS or a localhost preview.");
@@ -228,6 +290,7 @@ async function initialize() {
         const session = await request("/session", { token });
         if (!validUser(session.user)) throw new Error("The account service returned an invalid user.");
         displayUser(session.user);
+        if (attendeesSection) await loadAttendees();
         return;
       } catch (error) {
         if (!(error instanceof RequestError) || error.status !== 401) throw error;

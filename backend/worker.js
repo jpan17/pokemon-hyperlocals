@@ -137,6 +137,16 @@ async function route(request, env, path) {
     const session = await requireSession(request, env);
     return json({ user: { id: session.id, name: session.name, rsvp: session.rsvp }, expiresAt: session.expires_at });
   }
+  if (path === "/attendees") {
+    if (request.method !== "GET") {
+      throw new ApiError(405, "Use GET for this endpoint.", { Allow: "GET" });
+    }
+    await requireSession(request, env);
+    const { results } = await env.DB.prepare(
+      "SELECT name FROM users WHERE rsvp = 'yes' ORDER BY name_key"
+    ).all();
+    return json({ attendees: results });
+  }
   if (path === "/profile") {
     if (request.method !== "POST") {
       throw new ApiError(405, "Use POST for this endpoint.", { Allow: "POST" });
