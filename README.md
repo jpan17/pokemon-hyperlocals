@@ -27,13 +27,13 @@ the production bundle. Stop development servers with Ctrl+C.
 
 - `index.html`: main landing page (Home).
 - `main-events.html`: main events page with VGC and TCG buttons.
-- `vgc.html`: VGC event placeholder.
-- `tcg.html`: TCG event placeholder.
+- `vgc.html`: VGC registration, registered attendees, and event details placeholder.
+- `tcg.html`: TCG registration, registered attendees, and event details placeholder.
 - `side-events.html`: side events placeholder.
 - `faq.html`: collapsible questions with placeholder answers.
 - `login.html`: name/favorite-Pokemon sign-in with a Sign Up link.
 - `signup.html`: account creation with a required RSVP choice and a Sign In link.
-- `profile.html`: signed-in guest profile with editable RSVP.
+- `profile.html`: signed-in guest profile with editable RSVP and removal-only Registered Events.
 - `attendees.html`: registered guests' list of confirmed attendees.
 
 All pages use `styles.css` and include the same navigation bar. When changing
@@ -66,6 +66,19 @@ manual refresh button. Responses are not cached; no guest names are embedded in
 the public HTML or repository. Like Profile, the static page shell is public,
 but the attendee data is available only to signed-in registered guests.
 
+Signed-in guests can register for VGC and TCG from the respective event pages.
+Registered players see "You are registered!" and a "Remove registration" button
+that cancels their entry. Event rosters show all registered players' names,
+independently of their overall RSVP. Changing RSVP does not cancel event entries.
+Profile's Registered Events section lists only the signed-in guest's entries and
+allows removal, never registration. Registration lists refresh every 30 seconds
+while visible, when returning to the page, and on manual refresh.
+
+D1 stores unique `(user_id, event)` entries in `event_registrations`; repeated
+registration or removal is safe. All registration and event roster endpoints
+require a valid session, scope changes to that account, and return no credentials.
+Apply `0003_event_registrations.sql` before deploying this API update.
+
 The browser derives a 256-bit key using PBKDF2-SHA256 with 600,000 iterations and a
 random 32-byte account salt. This keeps slow hashing out of Workers Free's 10 ms CPU
 budget. The Worker stores a separate random salt and an HMAC-SHA256 verifier keyed
@@ -84,7 +97,8 @@ do not add untrusted scripts to the site.
 The API permits only the configured website origin. Rate limits allow 60 signups
 per IP per hour, 120 salt requests and 60 login attempts per IP per 15-minute
 window, 20 login attempts per normalized name per 15-minute window, and 60 profile
-update attempts per signed-in account per hour. Limits
+update attempts and 60 event registration change attempts per signed-in account
+per hour. Limits
 include successful requests. Hourly cleanup removes expired sessions and buckets.
 There is no account recovery, email verification, or invitation enforcement yet.
 Keep `AUTH_SECRET` stable; losing or rotating it invalidates credential verifiers.

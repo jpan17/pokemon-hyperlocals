@@ -1,4 +1,4 @@
-import { CREDENTIAL_SCHEME, HEX_KEY, RSVP_VALUES, normalizeName, randomKey, toHex } from "../auth-credentials.js";
+import { CREDENTIAL_SCHEME, HEX_KEY, RSVP_VALUES, MAIN_EVENTS, normalizeName, randomKey, toHex } from "../auth-credentials.js";
 
 const encoder = new TextEncoder();
 const SESSION_SECONDS = 24 * 60 * 60;
@@ -160,6 +160,48 @@ async function route(request, env, path) {
     ).bind(rsvp, session.id).first();
     if (!user) throw new ApiError(401, "Please sign in again.");
     return json({ user });
+  }
+  if (path === "/registrations") {
+    if (request.method !== "GET") {
+      throw new ApiError(405, "Use GET for this endpoint.", { Allow: "GET" });
+    }
+    const session = await requireSession(request, env);
+    const { results } = await env.DB.prepare(
+      "SELECT event FROM event_registrations WHERE user_id = ? ORDER BY event"
+    ).bind(session.id).all();
+    return json({ events: results.map(({ event }) => event) });
+  }
+  if (path.startsWith("/events/")) {
+    const event = path.slice("/events/".length);
+    if (!MAIN_EVENTS.includes(event)) throw new ApiError(404, "This main event does not exist.");
+    if (!["GET", "POST"].includes(request.method)) {
+      throw new ApiError(405, "Use GET or POST for this endpoint.", { Allow: "GET, POST" });
+    }
+    const session = await requireSession(request, env);
+    if (request.method === "POST") {
+      await rateLimit(env, "event-registration", session.id, 60, 3600);
+      const data = await readJson(request);
+      if (typeof data.registered !== "boolean") {
+        throw new ApiError(400, "Choose whether to register for this event.");
+      }
+      if (data.registered) {
+        await env.DB.prepare(
+          "INSERT INTO event_registrations (user_id, event) VALUES (?, ?) ON CONFLICT(user_id, event) DO NOTHING"
+        ).bind(session.id, event).run();
+      } else {
+        await env.DB.prepare("DELETE FROM event_registrations WHERE user_id = ? AND event = ?")
+          .bind(session.id, event).run();
+      }
+      return json({ event, registered: data.registered });
+    }
+    const registration = await env.DB.prepare(
+      "SELECT event FROM event_registrations WHERE user_id = ? AND event = ?"
+    ).bind(session.id, event).first();
+    const { results } = await env.DB.prepare(
+      `SELECT users.name FROM event_registrations JOIN users ON users.id = event_registrations.user_id
+       WHERE event_registrations.event = ? ORDER BY users.name_key`
+    ).bind(event).all();
+    return json({ event, registered: registration !== null, attendees: results });
   }
   if (path === "/logout" && request.method === "POST") {
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?")

@@ -249,6 +249,98 @@ test("attendee names require a valid session and permitted origin", async () => 
   assert.deepEqual(Object.keys(denied.body), ["error"]);
 });
 
+test("main event registration is idempotent, account-scoped, and reflected in event and profile lists", async () => {
+  const beta = await signup("Event Beta", "Testmon", "yes");
+  const alpha = await signup("Event Alpha", "Testmon", "maybe");
+  const token = alpha.result.body.token;
+  assert.deepEqual((await call("/registrations", { token })).body, { events: [] });
+  assert.deepEqual((await call("/events/vgc", { token })).body, { event: "vgc", registered: false, attendees: [] });
+  await call("/events/vgc", { data: { registered: true }, token: beta.result.body.token });
+  const duplicates = await Promise.all(Array.from({ length: 5 }, () => call("/events/vgc", {
+    data: { registered: true, user_id: beta.result.body.user.id }, token
+  })));
+  for (const result of duplicates) {
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body, { event: "vgc", registered: true });
+  }
+  assert.equal((await call("/events/tcg", { data: { registered: true }, token })).status, 200);
+  assert.deepEqual((await call("/registrations", { token })).body, { events: ["tcg", "vgc"] });
+  assert.deepEqual((await call("/registrations", { token: beta.result.body.token })).body, { events: ["vgc"] });
+  const vgc = await call("/events/vgc", { token });
+  assert.deepEqual(vgc.body, { event: "vgc", registered: true, attendees: [{ name: "Event Alpha" }, { name: "Event Beta" }] });
+  assert.equal(vgc.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual((await call("/events/tcg", { token })).body, {
+    event: "tcg", registered: true, attendees: [{ name: "Event Alpha" }]
+  });
+  const rows = await db.prepare("SELECT event FROM event_registrations WHERE user_id = ?")
+    .bind(alpha.result.body.user.id).all();
+  assert.equal(rows.results.length, 2);
+  await call("/profile", { data: { rsvp: "no" }, token });
+  assert.deepEqual((await call("/registrations", { token })).body.events, ["tcg", "vgc"]);
+  for (const event of ["tcg", "tcg", "vgc"]) {
+    const removed = await call(`/events/${event}`, {
+      data: { registered: false, user_id: beta.result.body.user.id }, token
+    });
+    assert.equal(removed.status, 200);
+    assert.deepEqual(removed.body, { event, registered: false });
+  }
+  assert.deepEqual((await call("/registrations", { token })).body, { events: [] });
+  assert.deepEqual((await call("/events/vgc", { token })).body, {
+    event: "vgc", registered: false, attendees: [{ name: "Event Beta" }]
+  });
+  assert.deepEqual((await call("/events/tcg", { token })).body, { event: "tcg", registered: false, attendees: [] });
+  await call("/events/tcg", { data: { registered: true }, token });
+  assert.deepEqual((await call("/registrations", { token })).body, { events: ["tcg"] });
+});
+
+test("registration reads and changes reject unsigned, expired, revoked, and forbidden sessions", async () => {
+  const viewer = await signup("Event Access Viewer", "Testmon", "maybe");
+  const token = viewer.result.body.token;
+  await call("/events/vgc", { data: { registered: true }, token });
+  async function assertDenied(invalidToken) {
+    for (const [path, data] of [
+      ["/registrations", undefined], ["/events/vgc", undefined], ["/events/tcg", undefined],
+      ["/events/vgc", { registered: false }], ["/events/tcg", { registered: true }]
+    ]) {
+      const denied = await call(path, { data, token: invalidToken });
+      assert.equal(denied.status, 401);
+      assert.deepEqual(Object.keys(denied.body), ["error"]);
+    }
+  }
+  for (const invalidToken of [undefined, "invalid", randomKey()]) await assertDenied(invalidToken);
+  for (const path of ["/registrations", "/events/vgc"]) {
+    const denied = await call(path, { token, requestOrigin: "https://untrusted.example" });
+    assert.equal(denied.status, 403);
+    assert.deepEqual(Object.keys(denied.body), ["error"]);
+  }
+  await db.prepare("UPDATE sessions SET expires_at = 0 WHERE user_id = ?").bind(viewer.result.body.user.id).run();
+  await assertDenied(token);
+  const login = await call("/login", {
+    data: { name: "Event Access Viewer", credential: viewer.credential, scheme: CREDENTIAL_SCHEME }
+  });
+  assert.equal(login.status, 200);
+  await call("/logout", { token: login.body.token });
+  await assertDenied(login.body.token);
+  const rows = await db.prepare("SELECT event FROM event_registrations WHERE user_id = ?")
+    .bind(viewer.result.body.user.id).all();
+  assert.deepEqual(rows.results, [{ event: "vgc" }]);
+});
+
+test("invalid registration choices and unknown events do not change saved entries", async () => {
+  const viewer = await signup("Event Validation Viewer", "Testmon", "maybe");
+  const token = viewer.result.body.token;
+  await call("/events/vgc", { data: { registered: true }, token });
+  for (const registered of [undefined, null, "", "true", 1, [], {}]) {
+    assert.equal((await call("/events/vgc", { data: { registered }, token })).status, 400);
+  }
+  assert.equal((await call("/events/unknown", { data: { registered: true }, token })).status, 404);
+  assert.equal((await call("/events/unknown", { token })).status, 404);
+  const unsupported = await call("/registrations", { data: { event: "tcg" }, token });
+  assert.equal(unsupported.status, 405);
+  assert.equal(unsupported.headers.get("Allow"), "GET");
+  assert.deepEqual((await call("/registrations", { token })).body, { events: ["vgc"] });
+});
+
 test("wrong credentials and unknown names have the same error and stable challenge shape", async () => {
   const unknown = await call("/challenge", { data: { name: "Unknown Trainer" } });
   const again = await call("/challenge", { data: { name: "unknown trainer" } });

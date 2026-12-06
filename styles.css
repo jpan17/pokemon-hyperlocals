@@ -257,12 +257,22 @@ h2 { font-size: 28px; letter-spacing: -0.8px; margin: 0; }
 .auth-switch { margin: 24px 0 0; text-align: center; font-size: 14px; line-height: 1.7; }
 #profile-name { overflow-wrap: anywhere; }
 .attendees-page { max-width: 640px; }
-.attendees-page .button { border: 0; font-family: inherit; cursor: pointer; }
-.attendees-page .button:disabled { background: var(--muted); cursor: wait; }
-.attendees-page .button:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+.event-page { max-width: 800px; }
+.event-page .empty-state { margin-top: 24px; }
+.registration-card { margin-top: 24px; }
+[data-registration-controls] h2 { margin-bottom: 20px; }
+.attendees-page .button,
+.registration-card .button { border: 0; font-family: inherit; cursor: pointer; }
+.attendees-page .button:disabled,
+.registration-card .button:disabled { background: var(--muted); cursor: wait; }
+.attendees-page .button:focus-visible,
+.registration-card .button:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
 .attendee-list { list-style: none; margin: 20px 0 0; padding: 0; }
 .attendee-list li { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-#auth-status { color: var(--red); font-size: 14px; line-height: 1.7; }
+.registered-event-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.registered-event-list .button { flex: 0 1 auto; padding: 12px; }
+#auth-status,
+#registration-status { color: var(--red); font-size: 14px; line-height: 1.7; }
 .session-status { margin: 24px 0; }
 .faq-list { display: grid; gap: 12px; }
 .faq-list details { border: 1px solid var(--line); border-radius: 8px; background: #fcfaf5; }
