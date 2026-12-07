@@ -2,7 +2,7 @@ import { API_BASE_URL } from "./config.js";
 import { RequestError, apiBase, request } from "./api.js";
 import { CREDENTIAL_SCHEME, HEX_KEY, RSVP_VALUES, MAIN_EVENTS, deriveCredential, normalizeName, normalizePokemon, randomKey } from "../../shared/accounts.js";
 
-const SESSION_KEY = "hyperlocal.session.v1";
+const SESSION_KEY = "Hyperlocals.session.v1";
 const form = document.querySelector("[data-auth-form]");
 const profileForm = document.querySelector("[data-profile-form]");
 const attendeesSection = document.querySelector("[data-attendees]");

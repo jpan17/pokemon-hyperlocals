@@ -1,6 +1,6 @@
-# pokemon-hyperlocals
+# pokemon-Hyperlocalss
 
-A lightweight website for the Pokemon Hyperlocal Invitational.
+A lightweight website for the Pokemon Hyperlocals Invitational.
 
 ## Run locally
 
@@ -68,17 +68,17 @@ with black text and red accents. Palette colors are defined in `assets/css/site.
 ## Hosting
 
 GitHub Pages publishes the frontend from `main` at
-`https://jpan17.github.io/pokemon-hyperlocals/`. Changes must reach `main` to go live.
+`https://jpan17.github.io/pokemon-Hyperlocalss/`. Changes must reach `main` to go live.
 
 The backend uses Cloudflare Workers Free and D1:
 
-The configured API is `https://hyperlocal-auth.jzpan17.workers.dev`.
+The configured API is `https://Hyperlocals-auth.jzpan17.workers.dev`.
 
 1. Run `npx wrangler login` and select the intended Cloudflare account.
-2. For a new account, run `npx wrangler d1 create hyperlocal-accounts` and update
+2. For a new account, run `npx wrangler d1 create Hyperlocals-accounts` and update
    `database_id` in `wrangler.jsonc`. The checked-in ID identifies this site's
    existing database; do not create or replace it for routine deployments.
-3. Run `npx wrangler d1 migrations apply hyperlocal-accounts --remote`.
+3. Run `npx wrangler d1 migrations apply Hyperlocals-accounts --remote`.
 4. Generate a production-only 32-byte random hex secret and set it using
    `npx wrangler secret put AUTH_SECRET`. Never commit it or place it in frontend
    configuration.
