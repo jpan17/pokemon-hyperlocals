@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { Miniflare } from "miniflare";
-import { CREDENTIAL_SCHEME, deriveCredential, normalizeName, normalizePokemon, randomKey } from "../auth-credentials.js";
+import { CREDENTIAL_SCHEME, deriveCredential, normalizeName, normalizePokemon, randomKey } from "../shared/accounts.js";
 
 const origin = "https://event.example";
 let mf;
