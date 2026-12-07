@@ -51,7 +51,8 @@ by Git; they contain dependencies and local development/build state, not source.
 - `main-events.html`: main events page with VGC and TCG buttons.
 - `vgc.html`: VGC registration, registered attendees, and event details placeholder.
 - `tcg.html`: TCG registration, registered attendees, and event details placeholder.
-- `side-events.html`: side events placeholder.
+- `side-events.html`: side activities, participation details, and prize rules.
+- `prize-wall.html`: event-day prize-point redemption information.
 - `faq.html`: collapsible questions with placeholder answers.
 - `login.html`: name/favorite-Pokemon sign-in with a Sign Up link.
 - `signup.html`: account creation with a required RSVP choice and a Sign In link.
@@ -59,7 +60,7 @@ by Git; they contain dependencies and local development/build state, not source.
 - `attendees.html`: registered guests' list of confirmed attendees.
 
 All pages use `assets/css/site.css` and include the same navigation bar. When changing
-navigation, update it in all ten HTML files. Replace the placeholder content
+navigation, update it in all HTML files. Replace the placeholder content
 as event details become available.
 
 The shared theme uses Whimsicott-inspired leafy greens and cream surfaces,
