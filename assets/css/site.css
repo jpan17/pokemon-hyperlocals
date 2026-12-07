@@ -279,6 +279,12 @@ h2 { font-size: 28px; letter-spacing: -0.8px; margin: 0; }
 .attendee-list li { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .registered-event-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .registered-event-list .button { flex: 0 1 auto; padding: 12px; }
+.rsvp-confirmation { width: min(480px, 88%); color: var(--ink); }
+.rsvp-confirmation::backdrop { background: #272b2b99; }
+.rsvp-confirmation p { line-height: 1.7; }
+.rsvp-confirmation form { display: flex; gap: 12px; }
+.rsvp-confirmation .button { border: 0; cursor: pointer; font-family: inherit; }
+.rsvp-confirmation .button:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
 #auth-status,
 #registration-status { color: var(--red); font-size: 14px; line-height: 1.7; }
 .session-status { margin: 24px 0; }
