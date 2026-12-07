@@ -50,10 +50,9 @@ by Git; they contain dependencies and local development/build state, not source.
 - `index.html`: main landing page (Home).
 - `main-events.html`: main events page with VGC and TCG buttons.
 - `vgc.html`: VGC registration, registered attendees, and event details placeholder.
-- `tcg.html`: TCG registration, registered attendees, and event details placeholder.
-- `side-events.html`: side activities, participation details, and prize rules.
-- `prize-wall.html`: event-day prize-point redemption information.
-- `faq.html`: collapsible questions with placeholder answers.
+- `tcg.html`: TCG registration, competitors, and a TBD tournament gimmick.
+- `side-events.html`: side activities, participation details, prize rules, and Prize Wall redemption information.
+- `faq.html`: collapsible answers about attendance, guests, food, gifts, and beginner support.
 - `login.html`: name/favorite-Pokemon sign-in with a Sign Up link.
 - `signup.html`: account creation with a required RSVP choice and a Sign In link.
 - `profile.html`: signed-in guest profile with editable RSVP and removal-only Registered Events.
