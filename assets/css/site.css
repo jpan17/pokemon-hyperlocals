@@ -259,6 +259,13 @@ h2 { font-size: 28px; letter-spacing: -0.8px; margin: 0; }
 .attendees-page { max-width: 640px; }
 .event-page { max-width: 800px; }
 .event-page .empty-state { margin-top: 24px; }
+.event-details { margin-top: 24px; }
+.event-rules { margin: 20px 0 0; padding-left: 24px; line-height: 1.7; }
+.event-rules > li + li { margin-top: 24px; }
+.event-rules h3 { margin: 0; font-size: 20px; }
+.event-rules p { margin: 12px 0; }
+.event-rules ul { padding-left: 20px; }
+.event-rules li::marker { color: var(--green); font-weight: 700; }
 .registration-card { margin-top: 24px; }
 [data-registration-controls] h2 { margin-bottom: 20px; }
 .attendees-page .button,

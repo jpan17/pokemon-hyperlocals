@@ -192,10 +192,10 @@ async function loadRegistrations() {
       if (payload.event !== eventPage.dataset.mainEvent || typeof payload.registered !== "boolean") {
         throw new Error("The account service returned an invalid event registration.");
       }
-      renderRoster(list, registrationSection.querySelector("[data-roster-count]"), empty, payload.attendees, "registered attendee");
+      renderRoster(list, registrationSection.querySelector("[data-roster-count]"), empty, payload.attendees, "competitor");
       eventRegistered = payload.registered;
       eventPage.querySelector("#registration-heading").textContent = eventRegistered ? "You are registered!" : "Event registration";
-      eventPage.querySelector("#registration-action").textContent = eventRegistered ? "Remove registration" : "register here!";
+      eventPage.querySelector("#registration-action").textContent = eventRegistered ? "Remove registration" : "Register here!";
       eventPage.querySelector("[data-registration-controls]").hidden = false;
     } else {
       renderRegisteredEvents(payload.events);

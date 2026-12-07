@@ -24,36 +24,54 @@
     </header>
     <main id="main" class="interior event-page" data-main-event="vgc">
       <h1>VGC</h1>
-      <p class="page-description">The Pokemon video game event at our hyperlocal gathering.</p>
+      <p class="page-description">A Regulation M-D tournament with a special team-building twist.</p>
+      <section class="auth-card event-details" aria-labelledby="tournament-details-heading">
+        <h2 id="tournament-details-heading">Tournament details</h2>
+        <ol class="event-rules">
+          <li>
+            <h3>Format and team requirements</h3>
+            <p>We'll play Regulation M-D with a special gimmick: every Pokemon on your team must have a species name beginning with <strong>J, E, S, I, C, or A</strong>.</p>
+            <ul>
+              <li><strong>Nicknames do not count.</strong> A Whimsicott nicknamed &ldquo;AAAAAA&rdquo; is still not eligible.</li>
+              <li><strong>Ignore regional-form prefixes.</strong> Use the species name to determine eligibility. For example, Hisuian Arcanine is eligible because Arcanine begins with A.</li>
+              <li><strong>Restricted Pokemon: TBD.</strong> Tentative restrictions include Incineroar and Hisuian Sneasler because I don't like the way they look</li>
+            </ul>
+          </li>
+          <li>
+            <h3>Rounds and prize points</h3>
+            <p>Players will play <strong>three rounds of Swiss</strong>. Earn prize points for each round:</p>
+            <ul>
+              <li><strong>Win:</strong> 3 prize points</li>
+              <li><strong>Loss:</strong> 1 prize point</li>
+            </ul>
+          </li>
+        </ol>
+      </section>
       <section class="auth-card registration-card" aria-label="Your VGC registration">
         <p id="registration-status" role="status" hidden></p>
         <div data-event-signin>
           <p class="auth-notice">Sign in to register for VGC.</p>
-          <a class="button" href="login.html">register here!</a>
+          <a class="button" href="login.html">Register here!</a>
         </div>
         <div data-registration-controls hidden>
           <h2 id="registration-heading">Event registration</h2>
-          <button class="button" id="registration-action" type="button" disabled>register here!</button>
+          <button class="button" id="registration-action" type="button" disabled>Register here!</button>
         </div>
       </section>
       <section class="auth-card registration-card" aria-labelledby="event-roster-heading">
-        <h2 id="event-roster-heading">Registered attendees</h2>
-        <p id="event-roster-signin">Please <a class="text-link" href="login.html">sign in</a> to view registered attendees.</p>
+        <h2 id="event-roster-heading">Competitors</h2>
+        <p id="event-roster-signin">Please <a class="text-link" href="login.html">sign in</a> to view competitors.</p>
         <div data-event-roster hidden>
           <p class="page-description">Registrations update every 30 seconds while this page is visible.</p>
           <p data-roster-count hidden></p>
           <button class="button" type="button" data-refresh-registrations disabled>Refresh list</button>
-          <p data-registration-empty hidden>No registered attendees yet.</p>
-          <ul class="attendee-list" aria-label="VGC registered attendees"></ul>
+          <p data-registration-empty hidden>No competitors yet.</p>
+          <ul class="attendee-list" aria-label="VGC competitors"></ul>
         </div>
       </section>
-      <section class="empty-state" aria-labelledby="coming-soon">
-        <span class="ball-mark" aria-hidden="true"></span>
-        <p class="eyebrow">Coming soon</p>
-        <h2 id="coming-soon">Get ready to battle.</h2>
-        <p>Additional VGC event details and tournament information will be shared here once they're ready.</p>
+      <p class="page-description">
         <a class="text-link" href="main-events.html">Back to Main Events <span aria-hidden="true">&rarr;</span></a>
-      </section>
+      </p>
     </main>
     <footer class="site-footer"><span>Pokemon Hyperlocal Invitational</span><span>A fan-hosted gathering, not an official Pokemon event.</span></footer>
     <script type="module" src="assets/js/app.js"></script>
