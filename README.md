@@ -1,4 +1,4 @@
-# pokemon-Hyperlocalss
+# pokemon-Hyperlocals
 
 A lightweight website for the Pokemon Hyperlocals Invitational.
 
@@ -68,7 +68,7 @@ with black text and red accents. Palette colors are defined in `assets/css/site.
 ## Hosting
 
 GitHub Pages publishes the frontend from `main` at
-`https://jpan17.github.io/pokemon-Hyperlocalss/`. Changes must reach `main` to go live.
+`https://jpan17.github.io/pokemon-Hyperlocals/`. Changes must reach `main` to go live.
 
 The backend uses Cloudflare Workers Free and D1:
 
