@@ -28,6 +28,7 @@ the production bundle. Stop development servers with Ctrl+C.
 ```text
 assets/
   css/site.css        Shared theme and layouts
+  images/             Site artwork and favicon
   js/app.js           Navigation, account forms, profiles, and registration UI
   js/api.js           API requests and error handling
   js/config.js        Public API endpoint

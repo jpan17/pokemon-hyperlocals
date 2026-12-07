@@ -188,53 +188,12 @@ h1 {
 }
 
 .hero-art {
-  position: relative;
   display: grid;
   place-items: center;
   min-height: 390px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 50% 50% 24px 24px;
-  background:
-    radial-gradient(circle at 24% 24%, var(--cream) 0 16%, transparent 16.5%),
-    radial-gradient(circle at 52% 15%, var(--cream) 0 20%, transparent 20.5%),
-    radial-gradient(circle at 78% 27%, var(--cream) 0 17%, transparent 17.5%),
-    linear-gradient(145deg, var(--green-soft), #cbd9b3);
+  padding: 24px;
 }
-.hero-ball {
-  position: relative;
-  width: 230px;
-  height: 230px;
-  border: 9px solid var(--ink);
-  border-radius: 50%;
-  background: linear-gradient(to bottom, #c84a40 46%, var(--ink) 46%, var(--ink) 54%, var(--cream) 54%);
-  transform: rotate(-18deg);
-  box-shadow: 12px 19px 0 #272b2b16, inset -18px -9px 0 #272b2b0c;
-}
-.hero-ball span {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 64px;
-  height: 64px;
-  transform: translate(-50%, -50%);
-  border: 9px solid var(--ink);
-  border-radius: 50%;
-  background: var(--paper);
-}
-.hero-ball span::after {
-  content: "";
-  position: absolute;
-  inset: 9px;
-  border: 2px solid var(--line);
-  border-radius: 50%;
-}
-.orbit { position: absolute; width: 310px; height: 310px; border: 1px solid var(--green); border-radius: 50%; opacity: 0.3; }
-.orbit-two { width: 355px; height: 355px; }
-.spark { position: absolute; font-size: 38px; font-weight: 300; color: var(--red); }
-.spark-one { top: 43px; right: 53px; }
-.spark-two { bottom: 68px; left: 40px; color: var(--ink); font-size: 26px; }
-.art-caption { position: absolute; bottom: 23px; font-size: 9px; letter-spacing: 2px; font-weight: 700; }
+.hero-image { display: block; width: 100%; height: auto; }
 
 h2 { font-size: 28px; letter-spacing: -0.8px; margin: 0; }
 
@@ -311,7 +270,6 @@ h2 { font-size: 28px; letter-spacing: -0.8px; margin: 0; }
   nav a { padding: 10px 12px; }
   .hero { gap: 25px; padding: 55px 0; }
   .hero-art { min-height: 340px; }
-  .hero-ball { width: 200px; height: 200px; }
 }
 
 @media (max-width: 640px) {
@@ -320,9 +278,7 @@ h2 { font-size: 28px; letter-spacing: -0.8px; margin: 0; }
   nav a { padding: 10px; font-size: 12px; }
   .hero { grid-template-columns: 1fr; padding: 40px 0; gap: 30px; }
   h1 { letter-spacing: -2px; }
-  .hero-art { min-height: 300px; border-radius: 12px; }
-  .orbit { width: 255px; height: 255px; }
-  .orbit-two { width: 290px; height: 290px; }
+  .hero-art { min-height: 300px; }
   h2 { font-size: 25px; }
   .interior { padding: 40px 0 55px; }
   .empty-state { padding: 35px 20px; }
