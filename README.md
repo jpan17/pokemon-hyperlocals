@@ -1,6 +1,6 @@
 # pokemon-hyperlocals
 
-A lightweight website for the Pokemon Hyperlocal Invitational.
+A lightweight website for the Pokemon Hyperlocals Invitational.
 
 ## Run locally
 
