@@ -149,7 +149,10 @@ if (attendeesSection) {
 
 function disableRegistrationControls(disabled) {
   registrationSection.querySelectorAll("button").forEach(button => { button.disabled = disabled; });
-  if (eventPage) eventPage.querySelector("#registration-action").disabled = disabled;
+  if (eventPage) {
+    eventPage.querySelector("#registration-action").disabled =
+      disabled || eventRegistered === null || (!eventRegistered && currentUser?.rsvp !== "yes");
+  }
 }
 
 function renderRegisteredEvents(events) {
@@ -189,13 +192,16 @@ async function loadRegistrations() {
     const path = eventPage ? `/events/${eventPage.dataset.mainEvent}` : "/registrations";
     const payload = await request(path, { token: sessionStorage.getItem(SESSION_KEY) });
     if (eventPage) {
-      if (payload.event !== eventPage.dataset.mainEvent || typeof payload.registered !== "boolean") {
+      if (payload.event !== eventPage.dataset.mainEvent || typeof payload.registered !== "boolean" ||
+          !(payload.rsvp === null || RSVP_VALUES.includes(payload.rsvp))) {
         throw new Error("The account service returned an invalid event registration.");
       }
+      currentUser = { ...currentUser, rsvp: payload.rsvp };
       renderRoster(list, registrationSection.querySelector("[data-roster-count]"), empty, payload.attendees, "competitor");
       eventRegistered = payload.registered;
       eventPage.querySelector("#registration-heading").textContent = eventRegistered ? "You are registered!" : "Event registration";
       eventPage.querySelector("#registration-action").textContent = eventRegistered ? "Remove registration" : "Register here!";
+      eventPage.querySelector("[data-registration-eligibility]").hidden = currentUser.rsvp === "yes";
       eventPage.querySelector("[data-registration-controls]").hidden = false;
     } else {
       renderRegisteredEvents(payload.events);
@@ -239,6 +245,9 @@ async function changeRegistration(event, registered) {
       showStatus(registered ? `You are registered for ${event.toUpperCase()}!` : `Your ${event.toUpperCase()} registration has been removed.`, false, "registration-status");
     }
   } catch (error) {
+    if (registered && error instanceof RequestError && error.status === 403 && eventPage) {
+      await loadRegistrations();
+    }
     showStatus(error.message, true, "registration-status");
     if (error instanceof RequestError && error.status === 401) {
       registrationSection.hidden = true;
@@ -277,6 +286,15 @@ if (refreshPage) {
 }
 
 if (profileForm) {
+  function confirmRegistrationRemoval() {
+    const dialog = document.querySelector("#rsvp-confirmation");
+    return new Promise(resolve => {
+      dialog.returnValue = "";
+      dialog.addEventListener("close", () => resolve(dialog.returnValue === "yes"), { once: true });
+      dialog.showModal();
+    });
+  }
+
   profileForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (busy) return;
@@ -289,14 +307,31 @@ if (profileForm) {
       if (!currentUser) throw new Error("Please sign in to update your RSVP.");
       const rsvp = profileForm.querySelector("#rsvp").value;
       if (!RSVP_VALUES.includes(rsvp)) throw new Error("Choose Yes, Maybe, or No for your RSVP.");
-      const updated = await request("/profile", {
-        data: { rsvp }, token: sessionStorage.getItem(SESSION_KEY)
-      });
+      let updated;
+      let removedRegistrations = false;
+      const token = sessionStorage.getItem(SESSION_KEY);
+      try {
+        updated = await request("/profile", { data: { rsvp }, token });
+      } catch (error) {
+        if (rsvp === "yes" || !(error instanceof RequestError) || error.status !== 409) throw error;
+        if (!(await confirmRegistrationRemoval())) {
+          profileForm.querySelector("#rsvp").value = currentUser.rsvp ?? "";
+          showStatus("Your RSVP and main-event registrations have not changed.");
+          return;
+        }
+        updated = await request("/profile", {
+          data: { rsvp, confirmRegistrationRemoval: true }, token
+        });
+        removedRegistrations = true;
+      }
       if (!validUser(updated.user) || updated.user.id !== currentUser.id || updated.user.rsvp !== rsvp) {
         throw new Error("The account service returned an invalid profile update.");
       }
       currentUser = updated.user;
-      showStatus("Your RSVP has been updated.");
+      showStatus(removedRegistrations
+        ? "Your RSVP has been updated and your main-event registrations have been removed."
+        : "Your RSVP has been updated.");
+      await loadRegistrations();
     } catch (error) {
       showStatus(error.message, true);
       if (error instanceof RequestError && error.status === 401) {

@@ -45,12 +45,20 @@
       </section>
       <section class="auth-card registration-card" data-registered-events aria-labelledby="registered-events-heading" hidden>
         <h2 id="registered-events-heading">Registered Events</h2>
-        <p class="page-description">You can remove registrations here. To register, visit the event's page from Main Events.</p>
+        <p class="page-description">You can remove registrations here. To register, set your RSVP to Yes and visit the event's page from Main Events. Changing your RSVP to Maybe or No will ask you to confirm removal of your main-event registrations.</p>
         <p id="registration-status" role="status" hidden></p>
         <button class="button" type="button" data-refresh-registrations disabled>Refresh events</button>
         <p data-registration-empty hidden>You haven't registered for any events yet.</p>
         <ul class="attendee-list registered-event-list" aria-label="Your registered events"></ul>
       </section>
+      <dialog class="auth-card rsvp-confirmation" id="rsvp-confirmation" aria-labelledby="rsvp-confirmation-heading" aria-describedby="rsvp-confirmation-description">
+        <h2 id="rsvp-confirmation-heading">Are you sure?</h2>
+        <p id="rsvp-confirmation-description">Changing your RSVP will remove your registrations for all main events. Do you want to continue?</p>
+        <form method="dialog">
+          <button class="button" type="submit" value="no" autofocus>No</button>
+          <button class="button" type="submit" value="yes">Yes</button>
+        </form>
+      </dialog>
     </main>
     <footer class="site-footer"><span>Pokemon Hyperlocal Invitational</span><span>A fan-hosted gathering, not an official Pokemon event.</span></footer>
     <script type="module" src="assets/js/app.js"></script>

@@ -251,10 +251,10 @@ test("attendee names require a valid session and permitted origin", async () => 
 
 test("main event registration is idempotent, account-scoped, and reflected in event and profile lists", async () => {
   const beta = await signup("Event Beta", "Testmon", "yes");
-  const alpha = await signup("Event Alpha", "Testmon", "maybe");
+  const alpha = await signup("Event Alpha", "Testmon", "yes");
   const token = alpha.result.body.token;
   assert.deepEqual((await call("/registrations", { token })).body, { events: [] });
-  assert.deepEqual((await call("/events/vgc", { token })).body, { event: "vgc", registered: false, attendees: [] });
+  assert.deepEqual((await call("/events/vgc", { token })).body, { event: "vgc", registered: false, rsvp: "yes", attendees: [] });
   await call("/events/vgc", { data: { registered: true }, token: beta.result.body.token });
   const duplicates = await Promise.all(Array.from({ length: 5 }, () => call("/events/vgc", {
     data: { registered: true, user_id: beta.result.body.user.id }, token
@@ -267,16 +267,14 @@ test("main event registration is idempotent, account-scoped, and reflected in ev
   assert.deepEqual((await call("/registrations", { token })).body, { events: ["tcg", "vgc"] });
   assert.deepEqual((await call("/registrations", { token: beta.result.body.token })).body, { events: ["vgc"] });
   const vgc = await call("/events/vgc", { token });
-  assert.deepEqual(vgc.body, { event: "vgc", registered: true, attendees: [{ name: "Event Alpha" }, { name: "Event Beta" }] });
+  assert.deepEqual(vgc.body, { event: "vgc", registered: true, rsvp: "yes", attendees: [{ name: "Event Alpha" }, { name: "Event Beta" }] });
   assert.equal(vgc.headers.get("Cache-Control"), "no-store");
   assert.deepEqual((await call("/events/tcg", { token })).body, {
-    event: "tcg", registered: true, attendees: [{ name: "Event Alpha" }]
+    event: "tcg", registered: true, rsvp: "yes", attendees: [{ name: "Event Alpha" }]
   });
   const rows = await db.prepare("SELECT event FROM event_registrations WHERE user_id = ?")
     .bind(alpha.result.body.user.id).all();
   assert.equal(rows.results.length, 2);
-  await call("/profile", { data: { rsvp: "no" }, token });
-  assert.deepEqual((await call("/registrations", { token })).body.events, ["tcg", "vgc"]);
   for (const event of ["tcg", "tcg", "vgc"]) {
     const removed = await call(`/events/${event}`, {
       data: { registered: false, user_id: beta.result.body.user.id }, token
@@ -286,15 +284,15 @@ test("main event registration is idempotent, account-scoped, and reflected in ev
   }
   assert.deepEqual((await call("/registrations", { token })).body, { events: [] });
   assert.deepEqual((await call("/events/vgc", { token })).body, {
-    event: "vgc", registered: false, attendees: [{ name: "Event Beta" }]
+    event: "vgc", registered: false, rsvp: "yes", attendees: [{ name: "Event Beta" }]
   });
-  assert.deepEqual((await call("/events/tcg", { token })).body, { event: "tcg", registered: false, attendees: [] });
+  assert.deepEqual((await call("/events/tcg", { token })).body, { event: "tcg", registered: false, rsvp: "yes", attendees: [] });
   await call("/events/tcg", { data: { registered: true }, token });
   assert.deepEqual((await call("/registrations", { token })).body, { events: ["tcg"] });
 });
 
 test("registration reads and changes reject unsigned, expired, revoked, and forbidden sessions", async () => {
-  const viewer = await signup("Event Access Viewer", "Testmon", "maybe");
+  const viewer = await signup("Event Access Viewer", "Testmon", "yes");
   const token = viewer.result.body.token;
   await call("/events/vgc", { data: { registered: true }, token });
   async function assertDenied(invalidToken) {
@@ -327,7 +325,7 @@ test("registration reads and changes reject unsigned, expired, revoked, and forb
 });
 
 test("invalid registration choices and unknown events do not change saved entries", async () => {
-  const viewer = await signup("Event Validation Viewer", "Testmon", "maybe");
+  const viewer = await signup("Event Validation Viewer", "Testmon", "yes");
   const token = viewer.result.body.token;
   await call("/events/vgc", { data: { registered: true }, token });
   for (const registered of [undefined, null, "", "true", 1, [], {}]) {
@@ -339,6 +337,139 @@ test("invalid registration choices and unknown events do not change saved entrie
   assert.equal(unsupported.status, 405);
   assert.equal(unsupported.headers.get("Allow"), "GET");
   assert.deepEqual((await call("/registrations", { token })).body, { events: ["vgc"] });
+});
+
+test("both main events require current RSVP Yes, including legacy accounts and spoofed eligibility", async () => {
+  const viewer = await signup("Event Eligibility Viewer", "Testmon", "maybe");
+  const token = viewer.result.body.token;
+  for (const rsvp of ["maybe", "no"]) {
+    assert.equal((await call("/profile", { data: { rsvp }, token })).status, 200);
+    for (const event of ["vgc", "tcg"]) {
+      const denied = await call(`/events/${event}`, { data: { registered: true, rsvp: "yes" }, token });
+      assert.equal(denied.status, 403);
+      assert.match(denied.body.error, /RSVP to Yes/);
+      const roster = await call(`/events/${event}`, { token });
+      assert.equal(roster.status, 200);
+      assert.equal(roster.body.rsvp, rsvp);
+      assert.equal(roster.body.registered, false);
+    }
+    assert.deepEqual((await call("/registrations", { token })).body.events, []);
+  }
+  const legacy = await call("/signup", {
+    data: { name: "Event Eligibility Unset", salt: randomKey(), credential: randomKey(), scheme: CREDENTIAL_SCHEME }
+  });
+  for (const event of ["vgc", "tcg"]) {
+    assert.equal((await call(`/events/${event}`, {
+      data: { registered: true }, token: legacy.body.token
+    })).status, 403);
+    assert.equal((await call(`/events/${event}`, { token: legacy.body.token })).body.rsvp, null);
+  }
+  assert.equal((await call("/profile", { data: { rsvp: "yes" }, token })).status, 200);
+  for (const event of ["vgc", "tcg"]) {
+    assert.equal((await call(`/events/${event}`, { data: { registered: true }, token })).status, 200);
+  }
+  // Simulate a pre-existing non-Yes registration from before the eligibility rule.
+  await db.prepare("UPDATE users SET rsvp = 'no' WHERE id = ?").bind(viewer.result.body.user.id).run();
+  for (const event of ["vgc", "tcg"]) {
+    assert.equal((await call(`/events/${event}`, { data: { registered: true }, token })).status, 403);
+    assert.equal((await call(`/events/${event}`, { data: { registered: false }, token })).status, 200);
+  }
+  assert.deepEqual((await call("/registrations", { token })).body.events, []);
+});
+
+test("non-Yes RSVP updates require confirmation and remove only the guest's registrations", async () => {
+  const own = await signup("Event Cancellation Owner");
+  const other = await signup("Event Cancellation Other");
+  const token = own.result.body.token;
+  for (const event of ["vgc", "tcg"]) {
+    assert.equal((await call(`/events/${event}`, { data: { registered: true }, token })).status, 200);
+    assert.equal((await call(`/events/${event}`, {
+      data: { registered: true }, token: other.result.body.token
+    })).status, 200);
+  }
+  for (const rsvp of ["maybe", "no"]) {
+    for (const confirmRegistrationRemoval of [undefined, false]) {
+      const unchanged = await call("/profile", { data: { rsvp, confirmRegistrationRemoval }, token });
+      assert.equal(unchanged.status, 409);
+      assert.match(unchanged.body.error, /confirm/);
+    }
+    assert.equal((await call("/session", { token })).body.user.rsvp, "yes");
+    assert.deepEqual((await call("/registrations", { token })).body.events, ["tcg", "vgc"]);
+  }
+  for (const confirmRegistrationRemoval of ["true", 1, null]) {
+    assert.equal((await call("/profile", {
+      data: { rsvp: "no", confirmRegistrationRemoval }, token
+    })).status, 400);
+  }
+  for (const rsvp of ["maybe", "no"]) {
+    const changed = await call("/profile", {
+      data: { rsvp, confirmRegistrationRemoval: true, id: other.result.body.user.id }, token
+    });
+    assert.equal(changed.status, 200);
+    assert.equal(changed.body.user.rsvp, rsvp);
+    assert.deepEqual((await call("/registrations", { token })).body.events, []);
+    assert.deepEqual((await call("/registrations", { token: other.result.body.token })).body.events, ["tcg", "vgc"]);
+    for (const event of ["vgc", "tcg"]) {
+      const roster = await call(`/events/${event}`, { token });
+      assert.ok(!roster.body.attendees.some(({ name }) => name === own.result.body.user.name));
+      assert.ok(roster.body.attendees.some(({ name }) => name === other.result.body.user.name));
+    }
+    assert.equal((await call("/profile", { data: { rsvp: "yes" }, token })).status, 200);
+    assert.deepEqual((await call("/registrations", { token })).body.events, []);
+    if (rsvp === "maybe") {
+      for (const event of ["vgc", "tcg"]) {
+        assert.equal((await call(`/events/${event}`, { data: { registered: true }, token })).status, 200);
+      }
+    }
+  }
+});
+
+test("concurrent registration respects RSVP eligibility and cancellation confirmation", async () => {
+  const account = await signup("Event Concurrent RSVP");
+  const token = account.result.body.token;
+  for (const confirmRegistrationRemoval of [false, true]) {
+    for (const event of ["vgc", "tcg"]) {
+      assert.equal((await call("/profile", {
+        data: { rsvp: "no", confirmRegistrationRemoval: true }, token
+      })).status, 200);
+      assert.equal((await call("/profile", { data: { rsvp: "yes" }, token })).status, 200);
+      const [registration, profile] = await Promise.all([
+        call(`/events/${event}`, { data: { registered: true }, token }),
+        call("/profile", { data: { rsvp: "no", confirmRegistrationRemoval }, token })
+      ]);
+      assert.ok([200, 403].includes(registration.status));
+      if (profile.status === 409) {
+        assert.equal(confirmRegistrationRemoval, false);
+        assert.equal(registration.status, 200);
+        assert.equal((await call("/session", { token })).body.user.rsvp, "yes");
+        assert.deepEqual((await call("/registrations", { token })).body.events, [event]);
+      } else {
+        assert.equal(profile.status, 200);
+        assert.equal((await call("/session", { token })).body.user.rsvp, "no");
+        assert.deepEqual((await call("/registrations", { token })).body.events, []);
+      }
+    }
+  }
+});
+
+test("RSVP and registration removal roll back together if cleanup fails", async () => {
+  const account = await signup("Event Atomic RSVP");
+  const token = account.result.body.token;
+  const id = account.result.body.user.id;
+  assert.equal((await call("/events/vgc", { data: { registered: true }, token })).status, 200);
+  await db.prepare(
+    `CREATE TRIGGER fail_test_registration_cleanup BEFORE DELETE ON event_registrations
+     WHEN OLD.user_id = '${id}' BEGIN SELECT RAISE(ABORT, 'Simulated cleanup failure'); END`
+  ).run();
+  try {
+    assert.equal((await call("/profile", {
+      data: { rsvp: "no", confirmRegistrationRemoval: true }, token
+    })).status, 500);
+    assert.equal((await call("/session", { token })).body.user.rsvp, "yes");
+    assert.deepEqual((await call("/registrations", { token })).body.events, ["vgc"]);
+  } finally {
+    await db.prepare("DROP TRIGGER fail_test_registration_cleanup").run();
+  }
 });
 
 test("wrong credentials and unknown names have the same error and stable challenge shape", async () => {

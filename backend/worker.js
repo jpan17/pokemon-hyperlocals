@@ -155,10 +155,27 @@ async function route(request, env, path) {
     await rateLimit(env, "profile", session.id, 60, 3600);
     const data = await readJson(request);
     const rsvp = validRsvp(data.rsvp);
-    const user = await env.DB.prepare(
-      "UPDATE users SET rsvp = ? WHERE id = ? RETURNING id, name, rsvp"
-    ).bind(rsvp, session.id).first();
-    if (!user) throw new ApiError(401, "Please sign in again.");
+    if (data.confirmRegistrationRemoval !== undefined && typeof data.confirmRegistrationRemoval !== "boolean") {
+      throw new ApiError(400, "Choose whether to confirm removal of your main-event registrations.");
+    }
+    const confirmed = data.confirmRegistrationRemoval === true ? 1 : 0;
+    const [updated] = await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE users SET rsvp = ? WHERE id = ?
+         AND (? = 'yes' OR ? = 1 OR NOT EXISTS (
+           SELECT 1 FROM event_registrations WHERE user_id = ?
+         )) RETURNING id, name, rsvp`
+      ).bind(rsvp, session.id, rsvp, confirmed, session.id),
+      env.DB.prepare(
+        "DELETE FROM event_registrations WHERE user_id = ? AND ? <> 'yes' AND ? = 1"
+      ).bind(session.id, rsvp, confirmed)
+    ]);
+    const user = updated.results[0];
+    if (!user) {
+      const existing = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(session.id).first();
+      if (!existing) throw new ApiError(401, "Please sign in again.");
+      throw new ApiError(409, "Changing your RSVP will remove your main-event registrations. Please confirm to continue.");
+    }
     return json({ user });
   }
   if (path === "/registrations") {
@@ -185,9 +202,15 @@ async function route(request, env, path) {
         throw new ApiError(400, "Choose whether to register for this event.");
       }
       if (data.registered) {
-        await env.DB.prepare(
-          "INSERT INTO event_registrations (user_id, event) VALUES (?, ?) ON CONFLICT(user_id, event) DO NOTHING"
-        ).bind(session.id, event).run();
+        const registration = await env.DB.prepare(
+          `INSERT INTO event_registrations (user_id, event)
+           SELECT id, ? FROM users WHERE id = ? AND rsvp = 'yes'
+           ON CONFLICT(user_id, event) DO UPDATE SET event = excluded.event
+           RETURNING event`
+        ).bind(event, session.id).first();
+        if (!registration) {
+          throw new ApiError(403, "Set your RSVP to Yes on your Profile before registering for a main event.");
+        }
       } else {
         await env.DB.prepare("DELETE FROM event_registrations WHERE user_id = ? AND event = ?")
           .bind(session.id, event).run();
@@ -201,7 +224,7 @@ async function route(request, env, path) {
       `SELECT users.name FROM event_registrations JOIN users ON users.id = event_registrations.user_id
        WHERE event_registrations.event = ? ORDER BY users.name_key`
     ).bind(event).all();
-    return json({ event, registered: registration !== null, attendees: results });
+    return json({ event, registered: registration !== null, rsvp: session.rsvp, attendees: results });
   }
   if (path === "/logout" && request.method === "POST") {
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?")

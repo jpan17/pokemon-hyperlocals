@@ -65,6 +65,13 @@ as event details become available.
 The shared theme uses Whimsicott-inspired leafy greens and cream surfaces,
 with black text and red accents. Palette colors are defined in `assets/css/site.css`.
 
+Main-event registration requires RSVP Yes, enforced by the API and event pages.
+Changing RSVP to Maybe or No while registered prompts for confirmation on Profile.
+Choosing Yes saves the RSVP and removes all of that guest's main-event registrations
+in one transaction; choosing No or dismissing the dialog leaves both unchanged.
+API clients must send `confirmRegistrationRemoval: true` with a non-Yes `/profile`
+update when registrations exist, or the service returns 409 without changing them.
+
 ## Hosting
 
 GitHub Pages publishes the frontend from `main` at
