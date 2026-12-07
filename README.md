@@ -1,4 +1,4 @@
-# pokemon-Hyperlocals
+# pokemon-hyperlocals
 
 A lightweight website for the Pokemon Hyperlocals Invitational.
 
@@ -28,6 +28,7 @@ the production bundle. Stop development servers with Ctrl+C.
 ```text
 assets/
   css/site.css        Shared theme and layouts
+  images/             Site artwork and favicon
   js/app.js           Navigation, account forms, profiles, and registration UI
   js/api.js           API requests and error handling
   js/config.js        Public API endpoint
@@ -75,17 +76,17 @@ update when registrations exist, or the service returns 409 without changing the
 ## Hosting
 
 GitHub Pages publishes the frontend from `main` at
-`https://jpan17.github.io/pokemon-Hyperlocals/`. Changes must reach `main` to go live.
+`https://jpan17.github.io/pokemon-hyperlocals/`. Changes must reach `main` to go live.
 
 The backend uses Cloudflare Workers Free and D1:
 
-The configured API is `https://Hyperlocals-auth.jzpan17.workers.dev`.
+The configured API is `https://hyperlocal-auth.jzpan17.workers.dev`.
 
 1. Run `npx wrangler login` and select the intended Cloudflare account.
-2. For a new account, run `npx wrangler d1 create Hyperlocals-accounts` and update
+2. For a new account, run `npx wrangler d1 create hyperlocal-accounts` and update
    `database_id` in `wrangler.jsonc`. The checked-in ID identifies this site's
    existing database; do not create or replace it for routine deployments.
-3. Run `npx wrangler d1 migrations apply Hyperlocals-accounts --remote`.
+3. Run `npx wrangler d1 migrations apply hyperlocal-accounts --remote`.
 4. Generate a production-only 32-byte random hex secret and set it using
    `npx wrangler secret put AUTH_SECRET`. Never commit it or place it in frontend
    configuration.
