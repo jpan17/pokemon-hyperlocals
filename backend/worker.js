@@ -1,4 +1,4 @@
-import { CREDENTIAL_SCHEME, HEX_KEY, RSVP_VALUES, MAIN_EVENTS, normalizeName, randomKey, toHex } from "../auth-credentials.js";
+import { CREDENTIAL_SCHEME, HEX_KEY, RSVP_VALUES, MAIN_EVENTS, normalizeName, randomKey, toHex } from "../shared/accounts.js";
 
 const encoder = new TextEncoder();
 const SESSION_SECONDS = 24 * 60 * 60;

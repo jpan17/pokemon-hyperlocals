@@ -23,6 +23,28 @@ For local development:
 Run `npm test` for Worker/D1 integration tests and `npm run build:api` to check
 the production bundle. Stop development servers with Ctrl+C.
 
+## Project structure
+
+```text
+assets/
+  css/site.css        Shared theme and layouts
+  js/app.js           Navigation, account forms, profiles, and registration UI
+  js/api.js           API requests and error handling
+  js/config.js        Public API endpoint
+shared/
+  accounts.js         Account helpers shared by the browser and Worker
+backend/
+  worker.js           Cloudflare API
+  migrations/         D1 database migrations
+tests/
+  site.test.js        Page links and frontend module references
+  worker.test.js      Worker/D1 integration tests
+*.html                Public pages (kept at the root to preserve their URLs)
+```
+
+Generated `node_modules/`, `.wrangler/`, and `.worker-build/` folders are ignored
+by Git; they contain dependencies and local development/build state, not source.
+
 ## Pages
 
 - `index.html`: main landing page (Home).
@@ -36,12 +58,12 @@ the production bundle. Stop development servers with Ctrl+C.
 - `profile.html`: signed-in guest profile with editable RSVP and removal-only Registered Events.
 - `attendees.html`: registered guests' list of confirmed attendees.
 
-All pages use `styles.css` and include the same navigation bar. When changing
+All pages use `assets/css/site.css` and include the same navigation bar. When changing
 navigation, update it in all ten HTML files. Replace the placeholder content
 as event details become available.
 
 The shared theme uses Whimsicott-inspired leafy greens and cream surfaces,
-with black text and red accents. Palette colors are defined in `styles.css`.
+with black text and red accents. Palette colors are defined in `assets/css/site.css`.
 
 ## Hosting
 
@@ -61,7 +83,7 @@ The configured API is `https://hyperlocal-auth.jzpan17.workers.dev`.
    `npx wrangler secret put AUTH_SECRET`. Never commit it or place it in frontend
    configuration.
 5. Run `npm run deploy:api`. Keep the Cloudflare account on the Free plan.
-6. Set `API_BASE_URL` in `auth-config.js` to the resulting HTTPS `workers.dev` URL.
+6. Set `API_BASE_URL` in `assets/js/config.js` to the resulting HTTPS `workers.dev` URL.
    It is a public endpoint, not a secret. Set `ALLOWED_ORIGIN` in `wrangler.jsonc`
    to the exact frontend origin, without the repository path.
 7. Publish the frontend through `main`, then verify signup, sign-in, and sign-out.
