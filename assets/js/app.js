@@ -310,7 +310,7 @@ if (profileForm) {
       try {
         updated = await request("/profile", { data: { rsvp }, token });
       } catch (error) {
-        if (rsvp === "yes" || !(error instanceof RequestError) || error.status !== 409) throw error;
+        if (rsvp !== "no" || !(error instanceof RequestError) || error.status !== 409) throw error;
         if (!(await confirmRegistrationRemoval())) {
           profileForm.querySelector("#rsvp").value = currentUser.rsvp ?? "";
           showStatus("Your RSVP and main-event registrations have not changed.");

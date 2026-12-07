@@ -66,15 +66,17 @@ as event details become available.
 The shared theme uses Whimsicott-inspired leafy greens and cream surfaces,
 with black text and red accents. Palette colors are defined in `assets/css/site.css`.
 
-Main-event registration requires signing in and RSVP Yes. The registration button
-remains available to signed-in guests; attempts with Maybe, No, or an unset RSVP
-show an error directing them to update their RSVP to Yes on Profile.
+Main-event registration requires signing in and RSVP Yes or Maybe. The registration
+button remains available to signed-in guests; attempts with No or an unset RSVP
+show an error directing them to update their RSVP to Yes or Maybe on Profile.
 Event and attendee lists refresh automatically while visible; manual refresh
 buttons and count labels are optional.
-Changing RSVP to Maybe or No while registered prompts for confirmation on Profile.
-Choosing Yes saves the RSVP and removes all of that guest's main-event registrations
-in one transaction; choosing No or dismissing the dialog leaves both unchanged.
-API clients must send `confirmRegistrationRemoval: true` with a non-Yes `/profile`
+Changing between RSVP Yes and Maybe keeps registrations without confirmation.
+Changing RSVP to No while registered prompts for confirmation on Profile.
+Choosing Yes in the dialog saves RSVP No and removes all of that guest's
+main-event registrations in one transaction; choosing No or dismissing the dialog
+leaves both unchanged.
+API clients must send `confirmRegistrationRemoval: true` with an RSVP No `/profile`
 update when registrations exist, or the service returns 409 without changing them.
 
 ## Hosting

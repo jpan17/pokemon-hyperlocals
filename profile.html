@@ -46,7 +46,7 @@
       </section>
       <section class="auth-card registration-card" data-registered-events aria-labelledby="registered-events-heading" hidden>
         <h2 id="registered-events-heading">Registered Events</h2>
-        <p class="page-description">You can remove registrations here. To register, set your RSVP to Yes and visit the event's page from Main Events while signed in. Changing your RSVP to Maybe or No will ask you to confirm removal of your main-event registrations.</p>
+        <p class="page-description">You can remove registrations here. To register, set your RSVP to Yes or Maybe and visit the event's page from Main Events while signed in. Changing between Yes and Maybe keeps your registrations. Changing your RSVP to No will ask you to confirm removal of your main-event registrations.</p>
         <p id="registration-status" role="status" hidden></p>
         <button class="button" type="button" data-refresh-registrations disabled>Refresh events</button>
         <p data-registration-empty hidden>You haven't registered for any events yet.</p>
@@ -54,7 +54,7 @@
       </section>
       <dialog class="auth-card rsvp-confirmation" id="rsvp-confirmation" aria-labelledby="rsvp-confirmation-heading" aria-describedby="rsvp-confirmation-description">
         <h2 id="rsvp-confirmation-heading">Are you sure?</h2>
-        <p id="rsvp-confirmation-description">Changing your RSVP will remove your registrations for all main events. Do you want to continue?</p>
+        <p id="rsvp-confirmation-description">Changing your RSVP to No will remove your registrations for all main events. Do you want to continue?</p>
         <form method="dialog">
           <button class="button" type="submit" value="no" autofocus>No</button>
           <button class="button" type="submit" value="yes">Yes</button>

@@ -162,19 +162,19 @@ async function route(request, env, path) {
     const [updated] = await env.DB.batch([
       env.DB.prepare(
         `UPDATE users SET rsvp = ? WHERE id = ?
-         AND (? = 'yes' OR ? = 1 OR NOT EXISTS (
+         AND (? <> 'no' OR ? = 1 OR NOT EXISTS (
            SELECT 1 FROM event_registrations WHERE user_id = ?
          )) RETURNING id, name, rsvp`
       ).bind(rsvp, session.id, rsvp, confirmed, session.id),
       env.DB.prepare(
-        "DELETE FROM event_registrations WHERE user_id = ? AND ? <> 'yes' AND ? = 1"
+        "DELETE FROM event_registrations WHERE user_id = ? AND ? = 'no' AND ? = 1"
       ).bind(session.id, rsvp, confirmed)
     ]);
     const user = updated.results[0];
     if (!user) {
       const existing = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(session.id).first();
       if (!existing) throw new ApiError(401, "Please sign in again.");
-      throw new ApiError(409, "Changing your RSVP will remove your main-event registrations. Please confirm to continue.");
+      throw new ApiError(409, "Changing your RSVP to No will remove your main-event registrations. Please confirm to continue.");
     }
     return json({ user });
   }
@@ -204,12 +204,12 @@ async function route(request, env, path) {
       if (data.registered) {
         const registration = await env.DB.prepare(
           `INSERT INTO event_registrations (user_id, event)
-           SELECT id, ? FROM users WHERE id = ? AND rsvp = 'yes'
+           SELECT id, ? FROM users WHERE id = ? AND rsvp IN ('yes', 'maybe')
            ON CONFLICT(user_id, event) DO UPDATE SET event = excluded.event
            RETURNING event`
         ).bind(event, session.id).first();
         if (!registration) {
-          throw new ApiError(403, "You need to update your RSVP to Yes on your Profile in order to register for this main event.");
+          throw new ApiError(403, "You need to update your RSVP to Yes or Maybe on your Profile in order to register for this main event.");
         }
       } else {
         await env.DB.prepare("DELETE FROM event_registrations WHERE user_id = ? AND event = ?")
