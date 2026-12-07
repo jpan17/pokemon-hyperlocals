@@ -260,6 +260,7 @@ h2 { font-size: 28px; letter-spacing: -0.8px; margin: 0; }
 .event-page { max-width: 800px; }
 .event-page .empty-state { margin-top: 24px; }
 .event-details { margin-top: 24px; }
+.side-event p { margin: 16px 0 0; line-height: 1.7; }
 .event-rules { margin: 20px 0 0; padding-left: 24px; line-height: 1.7; }
 .event-rules > li + li { margin-top: 24px; }
 .event-rules h3 { margin: 0; font-size: 20px; }
