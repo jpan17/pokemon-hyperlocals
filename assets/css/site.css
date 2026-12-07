@@ -137,12 +137,13 @@ h1 {
   margin: 24px 0 28px;
   color: var(--muted);
   line-height: 1.8;
-  font-size: 16px;
+  font-size: clamp(20px, 2vw, 24px);
 }
 .hero-details {
   max-width: 480px;
   margin: 24px 0 28px;
-  padding-left: 22px;
+  padding-left: 0;
+  list-style: none;
   color: var(--ink);
   font-size: clamp(28px, 3.4vw, 44px);
   font-weight: 800;
