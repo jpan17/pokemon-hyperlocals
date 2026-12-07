@@ -109,8 +109,10 @@ function renderRoster(list, count, empty, attendees, label) {
     item.textContent = name;
     return item;
   }));
-  count.textContent = `${attendees.length} ${label}${attendees.length === 1 ? "" : "s"}`;
-  count.hidden = false;
+  if (count) {
+    count.textContent = `${attendees.length} ${label}${attendees.length === 1 ? "" : "s"}`;
+    count.hidden = false;
+  }
   empty.hidden = attendees.length !== 0;
 }
 
@@ -121,7 +123,7 @@ async function loadAttendees() {
   const list = attendeesSection.querySelector("ul");
   const count = attendeesSection.querySelector("#attendees-count");
   const empty = attendeesSection.querySelector("#attendees-empty");
-  button.disabled = true;
+  if (button) button.disabled = true;
   empty.hidden = true;
   showStatus("Loading attendees...");
   try {
@@ -130,7 +132,7 @@ async function loadAttendees() {
     showStatus("");
   } catch (error) {
     list.replaceChildren();
-    count.hidden = true;
+    if (count) count.hidden = true;
     showStatus(error.message, true);
     if (error instanceof RequestError && error.status === 401) {
       attendeesSection.hidden = true;
@@ -138,20 +140,20 @@ async function loadAttendees() {
       location.assign("login.html");
     }
   } finally {
-    button.disabled = false;
+    if (button) button.disabled = false;
     loadingAttendees = false;
   }
 }
 
 if (attendeesSection) {
-  attendeesSection.querySelector("button").addEventListener("click", loadAttendees);
+  attendeesSection.querySelector("button")?.addEventListener("click", loadAttendees);
 }
 
 function disableRegistrationControls(disabled) {
   registrationSection.querySelectorAll("button").forEach(button => { button.disabled = disabled; });
   if (eventPage) {
     eventPage.querySelector("#registration-action").disabled =
-      disabled || eventRegistered === null || (!eventRegistered && currentUser?.rsvp !== "yes");
+      disabled || eventRegistered === null || !currentUser;
   }
 }
 
@@ -186,22 +188,20 @@ async function loadRegistrations() {
   disableRegistrationControls(true);
   const list = registrationSection.querySelector("ul");
   const empty = registrationSection.querySelector("[data-registration-empty]");
+  const count = registrationSection.querySelector("[data-roster-count]");
   empty.hidden = true;
   showStatus("Loading registrations...", false, "registration-status");
   try {
     const path = eventPage ? `/events/${eventPage.dataset.mainEvent}` : "/registrations";
     const payload = await request(path, { token: sessionStorage.getItem(SESSION_KEY) });
     if (eventPage) {
-      if (payload.event !== eventPage.dataset.mainEvent || typeof payload.registered !== "boolean" ||
-          !(payload.rsvp === null || RSVP_VALUES.includes(payload.rsvp))) {
+      if (payload.event !== eventPage.dataset.mainEvent || typeof payload.registered !== "boolean") {
         throw new Error("The account service returned an invalid event registration.");
       }
-      currentUser = { ...currentUser, rsvp: payload.rsvp };
-      renderRoster(list, registrationSection.querySelector("[data-roster-count]"), empty, payload.attendees, "competitor");
+      renderRoster(list, count, empty, payload.attendees, "competitor");
       eventRegistered = payload.registered;
       eventPage.querySelector("#registration-heading").textContent = eventRegistered ? "You are registered!" : "Event registration";
       eventPage.querySelector("#registration-action").textContent = eventRegistered ? "Remove registration" : "Register here!";
-      eventPage.querySelector("[data-registration-eligibility]").hidden = currentUser.rsvp === "yes";
       eventPage.querySelector("[data-registration-controls]").hidden = false;
     } else {
       renderRegisteredEvents(payload.events);
@@ -213,7 +213,7 @@ async function loadRegistrations() {
     if (eventPage) {
       eventRegistered = null;
       eventPage.querySelector("[data-registration-controls]").hidden = true;
-      registrationSection.querySelector("[data-roster-count]").hidden = true;
+      if (count) count.hidden = true;
     }
     showStatus(error.message, true, "registration-status");
     if (error instanceof RequestError && error.status === 401) {
@@ -245,9 +245,6 @@ async function changeRegistration(event, registered) {
       showStatus(registered ? `You are registered for ${event.toUpperCase()}!` : `Your ${event.toUpperCase()} registration has been removed.`, false, "registration-status");
     }
   } catch (error) {
-    if (registered && error instanceof RequestError && error.status === 403 && eventPage) {
-      await loadRegistrations();
-    }
     showStatus(error.message, true, "registration-status");
     if (error instanceof RequestError && error.status === 401) {
       registrationSection.hidden = true;
@@ -261,7 +258,7 @@ async function changeRegistration(event, registered) {
 }
 
 if (registrationSection) {
-  registrationSection.querySelector("[data-refresh-registrations]").addEventListener("click", () => {
+  registrationSection.querySelector("[data-refresh-registrations]")?.addEventListener("click", () => {
     if (!busy) loadRegistrations();
   });
 }

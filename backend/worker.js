@@ -209,7 +209,7 @@ async function route(request, env, path) {
            RETURNING event`
         ).bind(event, session.id).first();
         if (!registration) {
-          throw new ApiError(403, "Set your RSVP to Yes on your Profile before registering for a main event.");
+          throw new ApiError(403, "You need to update your RSVP to Yes on your Profile in order to register for this main event.");
         }
       } else {
         await env.DB.prepare("DELETE FROM event_registrations WHERE user_id = ? AND event = ?")
