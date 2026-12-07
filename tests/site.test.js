@@ -42,7 +42,7 @@ test("rosters work without optional controls and rejected registrations show act
     let registered = false;
     let errorShown;
     let registrationSaved;
-    const errorMessage = "You need to update your RSVP to Yes on your Profile in order to register for this main event.";
+    const errorMessage = "You need to update your RSVP to Yes or Maybe on your Profile in order to register for this main event.";
     const polling = [];
     const element = () => ({
       textContent: "", hidden: true, disabled: true, children: [],
@@ -102,7 +102,7 @@ test("rosters work without optional controls and rejected registrations show act
         if (path === "/attendees") return Response.json({ attendees });
         if (path === `/events/${page}`) {
           if (options.method === "POST") {
-            if (user.rsvp !== "yes") return Response.json({ error: errorMessage }, { status: 403 });
+            if (!["yes", "maybe"].includes(user.rsvp)) return Response.json({ error: errorMessage }, { status: 403 });
             registered = JSON.parse(options.body).registered;
             return Response.json({ event: page, registered });
           }
@@ -135,7 +135,7 @@ test("rosters work without optional controls and rejected registrations show act
       assert.equal(status.textContent, "");
       clearTimeout(timeout);
       if (page !== "attendees") {
-        for (const rsvp of ["maybe", "no"]) {
+        for (const rsvp of ["no", null]) {
           user.rsvp = rsvp;
           const rejected = new Promise((resolve, reject) => {
             errorShown = resolve;
@@ -150,7 +150,7 @@ test("rosters work without optional controls and rejected registrations show act
           assert.equal(button.disabled, false);
           assert.equal(registered, false);
         }
-        user.rsvp = "yes";
+        user.rsvp = "maybe";
         const accepted = new Promise((resolve, reject) => {
           registrationSaved = resolve;
           timeout = setTimeout(() => reject(new Error("Registration did not finish saving")), 2000);

@@ -339,30 +339,31 @@ test("invalid registration choices and unknown events do not change saved entrie
   assert.deepEqual((await call("/registrations", { token })).body, { events: ["vgc"] });
 });
 
-test("main-event registration shows an RSVP Yes error for Maybe, No, and unset RSVPs", async () => {
+test("main events allow RSVP Yes or Maybe and reject No or unset RSVPs", async () => {
   const viewer = await signup("Event Eligibility Viewer", "Testmon", "maybe");
   const token = viewer.result.body.token;
   for (const rsvp of ["maybe", "no", "yes"]) {
+    const eligible = rsvp === "yes" || rsvp === "maybe";
     assert.equal((await call("/profile", { data: { rsvp }, token })).status, 200);
     for (const event of ["vgc", "tcg"]) {
       const registered = await call(`/events/${event}`, { data: { registered: true, rsvp: "yes" }, token });
-      if (rsvp === "yes") {
+      if (eligible) {
         assert.equal(registered.status, 200);
         assert.deepEqual(registered.body, { event, registered: true });
         assert.equal((await call(`/events/${event}`, { data: { registered: true }, token })).status, 200);
       } else {
         assert.equal(registered.status, 403);
         assert.deepEqual(registered.body, {
-          error: "You need to update your RSVP to Yes on your Profile in order to register for this main event."
+          error: "You need to update your RSVP to Yes or Maybe on your Profile in order to register for this main event."
         });
       }
       const roster = await call(`/events/${event}`, { token });
       assert.equal(roster.status, 200);
       assert.equal(roster.body.rsvp, rsvp);
-      assert.equal(roster.body.registered, rsvp === "yes");
-      assert.equal(roster.body.attendees.some(({ name }) => name === viewer.result.body.user.name), rsvp === "yes");
+      assert.equal(roster.body.registered, eligible);
+      assert.equal(roster.body.attendees.some(({ name }) => name === viewer.result.body.user.name), eligible);
     }
-    assert.deepEqual((await call("/registrations", { token })).body.events, rsvp === "yes" ? ["tcg", "vgc"] : []);
+    assert.deepEqual((await call("/registrations", { token })).body.events, eligible ? ["tcg", "vgc"] : []);
     assert.equal((await call("/session", { token })).body.user.rsvp, rsvp);
     for (const event of ["vgc", "tcg"]) {
       assert.equal((await call(`/events/${event}`, { data: { registered: false }, token })).status, 200);
@@ -381,7 +382,7 @@ test("main-event registration shows an RSVP Yes error for Maybe, No, and unset R
   for (const event of ["vgc", "tcg"]) {
     assert.equal((await call(`/events/${event}`, { data: { registered: true }, token })).status, 200);
   }
-  // Simulate a pre-existing non-Yes registration from before the eligibility rule.
+  // Simulate a pre-existing No registration from before the eligibility rule.
   await db.prepare("UPDATE users SET rsvp = 'no' WHERE id = ?").bind(viewer.result.body.user.id).run();
   for (const event of ["vgc", "tcg"]) {
     assert.equal((await call(`/events/${event}`, { data: { registered: true }, token })).status, 403);
@@ -390,7 +391,7 @@ test("main-event registration shows an RSVP Yes error for Maybe, No, and unset R
   assert.deepEqual((await call("/registrations", { token })).body.events, []);
 });
 
-test("non-Yes RSVP updates require confirmation and remove only the guest's registrations", async () => {
+test("Yes and Maybe preserve registrations; only No requires confirmation and removes the guest's entries", async () => {
   const own = await signup("Event Cancellation Owner");
   const other = await signup("Event Cancellation Other");
   const token = own.result.body.token;
@@ -400,67 +401,87 @@ test("non-Yes RSVP updates require confirmation and remove only the guest's regi
       data: { registered: true }, token: other.result.body.token
     })).status, 200);
   }
-  for (const rsvp of ["maybe", "no"]) {
-    for (const confirmRegistrationRemoval of [undefined, false]) {
-      const unchanged = await call("/profile", { data: { rsvp, confirmRegistrationRemoval }, token });
-      assert.equal(unchanged.status, 409);
-      assert.match(unchanged.body.error, /confirm/);
+  for (const rsvp of ["maybe", "yes", "maybe"]) {
+    for (const confirmRegistrationRemoval of [undefined, false, true]) {
+      const changed = await call("/profile", { data: { rsvp, confirmRegistrationRemoval }, token });
+      assert.equal(changed.status, 200);
+      assert.equal(changed.body.user.rsvp, rsvp);
+      assert.equal((await call("/session", { token })).body.user.rsvp, rsvp);
+      assert.deepEqual((await call("/registrations", { token })).body.events, ["tcg", "vgc"]);
     }
-    assert.equal((await call("/session", { token })).body.user.rsvp, "yes");
-    assert.deepEqual((await call("/registrations", { token })).body.events, ["tcg", "vgc"]);
   }
+  for (const confirmRegistrationRemoval of [undefined, false]) {
+    const unchanged = await call("/profile", { data: { rsvp: "no", confirmRegistrationRemoval }, token });
+    assert.equal(unchanged.status, 409);
+    assert.match(unchanged.body.error, /RSVP to No.*confirm/);
+  }
+  assert.equal((await call("/session", { token })).body.user.rsvp, "maybe");
+  assert.deepEqual((await call("/registrations", { token })).body.events, ["tcg", "vgc"]);
   for (const confirmRegistrationRemoval of ["true", 1, null]) {
     assert.equal((await call("/profile", {
       data: { rsvp: "no", confirmRegistrationRemoval }, token
     })).status, 400);
   }
-  for (const rsvp of ["maybe", "no"]) {
-    const changed = await call("/profile", {
-      data: { rsvp, confirmRegistrationRemoval: true, id: other.result.body.user.id }, token
-    });
-    assert.equal(changed.status, 200);
-    assert.equal(changed.body.user.rsvp, rsvp);
+  const changed = await call("/profile", {
+    data: { rsvp: "no", confirmRegistrationRemoval: true, id: other.result.body.user.id }, token
+  });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.body.user.rsvp, "no");
+  assert.deepEqual((await call("/registrations", { token })).body.events, []);
+  assert.deepEqual((await call("/registrations", { token: other.result.body.token })).body.events, ["tcg", "vgc"]);
+  for (const event of ["vgc", "tcg"]) {
+    const roster = await call(`/events/${event}`, { token });
+    assert.ok(!roster.body.attendees.some(({ name }) => name === own.result.body.user.name));
+    assert.ok(roster.body.attendees.some(({ name }) => name === other.result.body.user.name));
+  }
+  for (const rsvp of ["yes", "maybe"]) {
+    assert.equal((await call("/profile", { data: { rsvp }, token })).status, 200);
     assert.deepEqual((await call("/registrations", { token })).body.events, []);
-    assert.deepEqual((await call("/registrations", { token: other.result.body.token })).body.events, ["tcg", "vgc"]);
-    for (const event of ["vgc", "tcg"]) {
-      const roster = await call(`/events/${event}`, { token });
-      assert.ok(!roster.body.attendees.some(({ name }) => name === own.result.body.user.name));
-      assert.ok(roster.body.attendees.some(({ name }) => name === other.result.body.user.name));
-    }
-    assert.equal((await call("/profile", { data: { rsvp: "yes" }, token })).status, 200);
-    assert.deepEqual((await call("/registrations", { token })).body.events, []);
-    if (rsvp === "maybe") {
-      for (const event of ["vgc", "tcg"]) {
-        assert.equal((await call(`/events/${event}`, { data: { registered: true }, token })).status, 200);
-      }
-    }
   }
 });
 
-test("concurrent registration enforces RSVP Yes and preserves cancellation confirmation", async () => {
+test("concurrent registration respects Yes or Maybe eligibility and No cancellation confirmation", async () => {
   const account = await signup("Event Concurrent RSVP");
   const token = account.result.body.token;
-  for (const confirmRegistrationRemoval of [false, true]) {
-    for (const event of ["vgc", "tcg"]) {
+  for (const initialRsvp of ["yes", "maybe"]) {
+    for (const confirmRegistrationRemoval of [false, true]) {
+      for (const event of ["vgc", "tcg"]) {
+        assert.equal((await call("/profile", {
+          data: { rsvp: "no", confirmRegistrationRemoval: true }, token
+        })).status, 200);
+        assert.equal((await call("/profile", { data: { rsvp: initialRsvp }, token })).status, 200);
+        const [registration, profile] = await Promise.all([
+          call(`/events/${event}`, { data: { registered: true }, token }),
+          call("/profile", { data: { rsvp: "no", confirmRegistrationRemoval }, token })
+        ]);
+        assert.ok([200, 403].includes(registration.status));
+        if (profile.status === 409) {
+          assert.equal(confirmRegistrationRemoval, false);
+          assert.equal(registration.status, 200);
+          assert.equal((await call("/session", { token })).body.user.rsvp, initialRsvp);
+          assert.deepEqual((await call("/registrations", { token })).body.events, [event]);
+        } else {
+          assert.equal(profile.status, 200);
+          assert.equal((await call("/session", { token })).body.user.rsvp, "no");
+          assert.deepEqual((await call("/registrations", { token })).body.events, []);
+        }
+      }
+    }
+  }
+  for (const event of ["vgc", "tcg"]) {
+    for (const confirmRegistrationRemoval of [false, true]) {
       assert.equal((await call("/profile", {
         data: { rsvp: "no", confirmRegistrationRemoval: true }, token
       })).status, 200);
       assert.equal((await call("/profile", { data: { rsvp: "yes" }, token })).status, 200);
       const [registration, profile] = await Promise.all([
         call(`/events/${event}`, { data: { registered: true }, token }),
-        call("/profile", { data: { rsvp: "no", confirmRegistrationRemoval }, token })
+        call("/profile", { data: { rsvp: "maybe", confirmRegistrationRemoval }, token })
       ]);
-      assert.ok([200, 403].includes(registration.status));
-      if (profile.status === 409) {
-        assert.equal(confirmRegistrationRemoval, false);
-        assert.equal(registration.status, 200);
-        assert.equal((await call("/session", { token })).body.user.rsvp, "yes");
-        assert.deepEqual((await call("/registrations", { token })).body.events, [event]);
-      } else {
-        assert.equal(profile.status, 200);
-        assert.equal((await call("/session", { token })).body.user.rsvp, "no");
-        assert.deepEqual((await call("/registrations", { token })).body.events, []);
-      }
+      assert.equal(registration.status, 200);
+      assert.equal(profile.status, 200);
+      assert.equal((await call("/session", { token })).body.user.rsvp, "maybe");
+      assert.deepEqual((await call("/registrations", { token })).body.events, [event]);
     }
   }
 });
